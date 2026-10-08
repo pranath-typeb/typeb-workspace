@@ -1,3 +1,4 @@
+import { inDirectory, flagsFor, useAccounts } from '../../data/accounts'
 import { Link } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import PeopleSidebar from '../../components/PeopleSidebar'
@@ -30,7 +31,7 @@ function NodeCard({ person }: { person: Person }) {
 }
 
 function Branch({ person, depth }: { person: Person; depth: number }) {
-  const reports = people.filter((p) => p.managerId === person.id)
+  const reports = people.filter((p) => p.managerId === person.id && inDirectory(p.id))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24 }}>
       <NodeCard person={person} />
@@ -46,7 +47,8 @@ function Branch({ person, depth }: { person: Person; depth: number }) {
 }
 
 export default function OrgChart() {
-  const roots = people.filter((p) => !p.managerId)
+  useAccounts()
+  const roots = people.filter((p) => !p.managerId && inDirectory(p.id))
 
   return (
     <AppShell

@@ -1,3 +1,4 @@
+import { inScope } from '../../data/access'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
@@ -91,6 +92,18 @@ export default function TimesheetDetail() {
 
   const person = personId ? personById(personId) : undefined
   const reviewer = personById(CURRENT_USER_ID)!
+
+  if (person && person.id !== CURRENT_USER_ID && !inScope(person.id)) {
+    return (
+      <AppShell appIcon={<ClockIcon size={16} color="var(--color-text-secondary)" />} appLabel="Time" appHref="/time" sidebar={<TimeSidebar active="timesheets" />}>
+        <div className="page-title">Timesheet</div>
+        <div className="card">
+          <div style={{ fontWeight: 600 }}>You don't have access to this person's timesheet.</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>Line Managers can open their own team's timesheets; HR and Admin can open anyone's.</div>
+        </div>
+      </AppShell>
+    )
+  }
 
   if (!person || !weekStart) {
     return (

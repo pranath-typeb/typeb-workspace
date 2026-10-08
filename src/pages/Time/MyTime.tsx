@@ -9,7 +9,7 @@ import DurationPicker from '../../components/DurationPicker'
 import SearchableSelect from '../../components/SearchableSelect'
 import { BillableButton, CategoryTagButton } from '../../components/EntryTags'
 import TimeInput from '../../components/TimeInput'
-import { ChevronLeftIcon, ChevronRightIcon, CircleArrowRightIcon, ClockIcon, DuplicateIcon, EditIcon, LockIcon, PlayIcon, StopIcon, TimerActivityIcon, TrashIcon } from '../../components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, CircleArrowRightIcon, ClockIcon, DuplicateIcon, EditIcon, LockIcon, PlayIcon, StopIcon, TagIcon, TimerActivityIcon, TrashIcon } from '../../components/icons'
 import { CURRENT_USER_ID } from '../../data/people'
 import { projectColor, useProjects } from '../../data/projects'
 import { committedHoursFor, useAssignments } from '../../data/staffing'
@@ -263,10 +263,10 @@ export default function MyTime() {
         </div>
 
         {mode === 'Timer' ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 100 }}>
+          <div className="mt-timer" style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 8, flexWrap: 'wrap' }}>
+            <div className="mt-time-wrap" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 100 }}>
               {timer.running && <TimerActivityIcon size={18} color="#00736f" />}
-              <span className="mono" style={{ fontSize: 24, fontWeight: 400 }}>{formatStopwatch(timer.seconds)}</span>
+              <span className="mono mt-time" style={{ fontSize: 24, fontWeight: 400 }}>{formatStopwatch(timer.seconds)}</span>
             </div>
             <input
               className="input"
@@ -286,13 +286,13 @@ export default function MyTime() {
               options={[{ value: '', label: 'No project' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
             />
             <div className="hide-on-phone" style={{ width: 1, alignSelf: 'stretch', background: 'var(--color-border-default)' }} />
-            <div style={{ display: 'flex', gap: 4, position: 'relative' }}>
+            <div className="mt-tools" style={{ display: 'flex', gap: 4, position: 'relative' }}>
               <CategoryTagButton value={timer.category} onChange={setTimerCategory} size={36} defaultValue="Development" />
               <BillableButton value={timer.billable} onChange={setTimerBillable} size={36} />
             </div>
             {timer.running ? (
               <button
-                className="btn-outline"
+                className="btn-outline mt-start"
                 style={{ borderRadius: 10 }}
                 onClick={() => {
                   if (stopAndSaveTimer()) triggerScreenRipple()
@@ -302,7 +302,7 @@ export default function MyTime() {
               </button>
             ) : (
               <button
-                className="btn-dark"
+                className="btn-dark mt-start"
                 style={{ borderRadius: 10 }}
                 onClick={() => {
                   toggleTimerRunning()
@@ -486,7 +486,7 @@ export default function MyTime() {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      <div className="mt-days" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {days.map((d) => {
           const mins = minutesForPersonDate(entries, CURRENT_USER_ID, d)
           const isToday = d === today
@@ -500,6 +500,7 @@ export default function MyTime() {
           return (
             <button
               key={d}
+              className="mt-day"
               onClick={() => {
                 setManualDate(d)
                 setMode('Manual')
@@ -545,7 +546,7 @@ export default function MyTime() {
         })}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="mt-weekchips" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {quickWeeks.map((w) => {
           const st = weekChipStatus(w, currentWeek, entries, submissions)
           const selected = w === weekStart
@@ -586,7 +587,7 @@ export default function MyTime() {
         })}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+      <div className="mt-week-wrap" style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0, background: 'var(--color-background-subtle)', border: '1px solid var(--color-border-default)', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
@@ -787,10 +788,17 @@ function EntryRow({
   const timer = useTimerState()
   const isRunningThis =
     timer.running && timer.sourceId === entry.id
+  const [menuOpen, setMenuOpen] = useState(false)
 
   return (
     <div
       className="time-entry-row"
+      // Phones: tapping the row edits it (the secondary actions live in the ⋯ menu).
+      onClick={(e) => {
+        if (locked || !window.matchMedia('(max-width: 640px)').matches) return
+        if ((e.target as HTMLElement).closest('button, a, .te-menu')) return
+        onEdit(entry)
+      }}
       style={{
         display: 'flex',
         gap: 14,
@@ -839,7 +847,12 @@ function EntryRow({
         <div style={{ fontSize: 12, fontWeight: 600 }}>{entry.description}</div>
         <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', background: projectColor(entry.projectId), flexShrink: 0 }} />
-          {projectLabel(entry.projectId)} · {entry.category}
+          <span className="te-proj">{projectLabel(entry.projectId)}</span>
+          <span className="te-sep" aria-hidden>·</span>
+          <span className="te-cat" title={entry.category}>
+            <span className="te-cat-text">{entry.category}</span>
+            <span className="te-cat-icon" aria-label={entry.category}><TagIcon size={12} /></span>
+          </span>
           {entry.billable === false && <span className="badge b-neutral" style={{ marginLeft: 6, fontSize: 9, padding: '0 6px', height: 16 }}>Non-billable</span>}
         </div>
       </div>
@@ -853,6 +866,23 @@ function EntryRow({
           <button className="time-entry-action-btn" onClick={() => onEdit(entry)} aria-label="Edit entry" title="Edit">
             <EditIcon size={13} color="var(--color-text-tertiary)" />
           </button>
+        </div>
+      )}
+      {!locked && (
+        <div className="te-more-wrap">
+          <button className="te-more" aria-label="More actions" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+            <span aria-hidden>⋯</span>
+          </button>
+          {menuOpen && (
+            <>
+              <div className="te-menu-backdrop" onClick={() => setMenuOpen(false)} />
+              <div className="te-menu" role="menu">
+                <button role="menuitem" onClick={() => { setMenuOpen(false); onEdit(entry) }}><EditIcon size={14} /> Edit</button>
+                <button role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(entry) }}><DuplicateIcon size={14} /> Duplicate</button>
+                <button role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(entry) }}><TrashIcon size={14} color="currentColor" /> Delete</button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

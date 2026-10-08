@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
-import { NavItem, NavGroupLabel, NavSep } from '../../components/NavItem'
-import { IdBadgeIcon, ClockIcon, GridIcon, LetterIcon, PolicyIcon, BenefitsIcon, EyeIcon, TrashIcon, PlusIcon } from '../../components/icons'
+import HrSidebar from '../../components/HrSidebar'
+import { IdBadgeIcon, EyeIcon, TrashIcon, PlusIcon } from '../../components/icons'
 import RequestLetterModal from '../../components/RequestLetterModal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { useLetterRequests, deleteLetterRequest, type LetterRequest } from '../../data/letters'
@@ -22,17 +22,7 @@ export default function MyLetters() {
       appIcon={<IdBadgeIcon size={16} color="var(--color-text-secondary)" />}
       appLabel="HR"
       appHref="/hr/leave"
-      sidebar={
-        <>
-          <NavItem to="/hr/overview" icon={<GridIcon />} label="Overview" />
-          <NavSep />
-          <NavGroupLabel label="Me" />
-          <NavItem to="/hr/leave" icon={<ClockIcon />} label="My Leave" />
-          <NavItem to="/hr/letters" icon={<LetterIcon color="var(--color-text-inverse)" />} label="My Letters" active />
-          <NavItem to="/hr/policies" icon={<PolicyIcon />} label="Policies" />
-          <NavItem to="/hr/benefits" icon={<BenefitsIcon />} label="Benefits" />
-        </>
-      }
+      sidebar={<HrSidebar active="letters" />}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} className="page-title">
         <span>My Letters</span>
@@ -49,7 +39,7 @@ export default function MyLetters() {
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <table>
+        <table className="rt">
           <thead>
             <tr>
               <th className="th2">Type</th>
@@ -61,10 +51,10 @@ export default function MyLetters() {
           <tbody>
             {requests.map((r) => (
               <tr key={r.id}>
-                <td className="td2">{r.type}</td>
-                <td className="td2">{fmtDate(r.requestedAt)}</td>
-                <td className="td2 wrap">{r.purpose ?? '—'}</td>
-                <td className="td2">
+                <td className="td2" data-primary>{r.type}</td>
+                <td className="td2" data-meta data-label="Requested">{fmtDate(r.requestedAt)}</td>
+                <td className="td2 wrap" data-meta data-label="Purpose">{r.purpose ?? '—'}</td>
+                <td className="td2" data-actions>
                   <div className="row-actions">
                     <Link to={`/hr/letters/${r.id}`} className="row-action-btn" aria-label="View" title="View">
                       <EyeIcon size={14} color="var(--color-text-secondary)" />

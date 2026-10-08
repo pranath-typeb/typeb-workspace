@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CURRENT_USER_ID, personById } from './people'
+import { CURRENT_USER_ID, OWNER_ID, personById } from './people'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
 import { recordEdits } from './payrollExtras'
@@ -86,7 +86,7 @@ const STORAGE_KEY = 'typeb-hr.payroll.v1'
 const seedPeriods: PayrollPeriod[] = [
   {
     id: 'pp0',
-    personId: CURRENT_USER_ID,
+    personId: OWNER_ID,
     label: 'October 2026',
     cycle: 'Sep 25 – Oct 24',
     cycleStart: '2026-09-25',
@@ -107,7 +107,7 @@ const seedPeriods: PayrollPeriod[] = [
   },
   {
     id: 'pp1',
-    personId: CURRENT_USER_ID,
+    personId: OWNER_ID,
     label: 'September 2026',
     cycle: 'Aug 25 – Sep 24',
     cycleStart: '2026-08-25',
@@ -133,7 +133,7 @@ const seedPeriods: PayrollPeriod[] = [
   },
   {
     id: 'pp2',
-    personId: CURRENT_USER_ID,
+    personId: OWNER_ID,
     label: 'August 2026',
     cycle: 'Jul 25 – Aug 24',
     cycleStart: '2026-07-25',
@@ -160,7 +160,7 @@ const seedPeriods: PayrollPeriod[] = [
   },
   {
     id: 'pp3',
-    personId: CURRENT_USER_ID,
+    personId: OWNER_ID,
     label: 'July 2026',
     cycle: 'Jun 25 – Jul 24',
     cycleStart: '2026-06-25',

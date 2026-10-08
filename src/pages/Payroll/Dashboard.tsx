@@ -6,7 +6,8 @@ import DatePicker from '../../components/DatePicker'
 import FilterBar from '../../components/FilterBar'
 import { avatarContent } from '../../components/Avatar'
 import { StageChip, money } from '../../components/PayrollParts'
-import { ChevronDownIcon, CloseIcon, WalletIcon } from '../../components/icons'
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, WalletIcon } from '../../components/icons'
+import SearchableSelect from '../../components/SearchableSelect'
 import { personById, usePeople, type Department } from '../../data/people'
 import { runPayroll, usePayrollPeriods } from '../../data/payroll'
 import { cycleBreakdown, cyclesFrom, fmtLong, hoursState, isOverdue, nextStep, stageOf, type StageKey } from '../../data/payrollInsights'
@@ -82,51 +83,43 @@ export default function Dashboard() {
     navigate(`/payroll/reviews?${params.toString()}`)
   }
 
-  const years = useMemo(() => Array.from(new Set(cycles.map((c) => c.year))).sort((a, b) => b - a), [cycles])
-  const [closedYears, setClosedYears] = useState<Set<number>>(new Set())
+  const idx = cycles.findIndex((c) => c.cycle === active?.cycle)
+  const newer = idx > 0 ? cycles[idx - 1] : undefined
+  const older = idx >= 0 && idx < cycles.length - 1 ? cycles[idx + 1] : undefined
+  const cycleOptions = cycles.map((c) => ({ value: c.cycle, label: c.label, sub: c.cycle, meta: <span className="mono">{c.headcount}</span>, group: String(c.year) }))
 
   return (
     <AppShell appIcon={<WalletIcon size={16} color="var(--color-text-secondary)" />} appLabel="Payroll" appHref="/payroll" sidebar={<PayrollSidebar active="dashboard" />}>
       <div className="page-title">Dashboard</div>
 
       <div className="pr-dash">
-        {/* Pay cycles: a rail on desktop, a swipeable strip on phones */}
-        <nav className="pr-cycles" aria-label="Pay cycles">
-          {years.map((y) => {
-            const open = !closedYears.has(y)
-            return (
-              <div key={y} className="pr-cycles-year">
-                <button
-                  type="button"
-                  className="pr-cycles-yearhead"
-                  aria-expanded={open}
-                  onClick={() => setClosedYears((s) => { const n = new Set(s); if (n.has(y)) n.delete(y); else n.add(y); return n })}
-                >
-                  {y}
-                  <ChevronDownIcon size={13} color="var(--color-text-tertiary)" />
-                </button>
-                {open && (
-                  <div className="pr-cycles-list">
-                    {cycles.filter((c) => c.year === y).map((c) => (
-                      <button key={c.cycle} type="button" className={`pr-cycle${c.cycle === active?.cycle ? ' on' : ''}`} onClick={() => setCycleKey(c.cycle)}>
-                        <span className="pr-cycle-name">{c.label}</span>
-                        <span className="pr-cycle-range">{c.cycle}</span>
-                        <span className="pr-cycle-count mono">{c.headcount}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-          {cycles.length === 0 && <div className="pp-empty">No pay cycles yet.</div>}
-        </nav>
-
         <div className="pr-dash-main">
           <div className="pr-dash-head">
-            <div>
-              <h2 className="serif pr-dash-title">{active?.label ?? 'No data'}</h2>
-              {active && <div className="pr-dash-sub">{fmtLong(active.start)} – {fmtLong(active.end)}</div>}
+            <div className="pr-switch">
+              <button type="button" className="pr-switch-arrow" aria-label="Older pay cycle" disabled={!older} onClick={() => older && setCycleKey(older.cycle)}>
+                <ChevronLeftIcon size={15} />
+              </button>
+              <SearchableSelect
+                value={active?.cycle ?? ''}
+                onChange={setCycleKey}
+                options={cycleOptions}
+                ariaLabel="Pay cycle"
+                title="Pay cycle"
+                searchThreshold={99}
+                iconClassName="pr-switch-trigger"
+                iconTrigger={
+                  <>
+                    <span className="pr-switch-text">
+                      <span className="serif pr-dash-title">{active?.label ?? 'No data'}</span>
+                      {active && <span className="pr-dash-sub">{fmtLong(active.start)} – {fmtLong(active.end)}</span>}
+                    </span>
+                    <ChevronDownIcon size={15} color="var(--color-text-tertiary)" />
+                  </>
+                }
+              />
+              <button type="button" className="pr-switch-arrow" aria-label="Newer pay cycle" disabled={!newer} onClick={() => newer && setCycleKey(newer.cycle)}>
+                <ChevronRightIcon size={15} />
+              </button>
             </div>
             <button className="btn-dark" disabled={approved - paid === 0} onClick={() => setRunOpen(true)} title={approved - paid === 0 ? 'Nothing is approved yet' : undefined}>
               Run payroll{approved - paid > 0 ? ` · ${approved - paid}` : ''}

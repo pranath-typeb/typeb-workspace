@@ -4,12 +4,23 @@ const STORAGE_KEY = 'typeb-hr.pinned-apps.v2'
 
 // Every app starts pinned so the nav bar's icon strip looks the same as before
 // this feature existed — unpinning is opt-in via the All apps switcher.
-const DEFAULT_PINNED_KEYS = ['dashboard', 'time', 'hr', 'payroll', 'projects', 'people', 'focus', 'challenges', 'calendar', 'analytics']
+const DEFAULT_PINNED_KEYS = ['dashboard', 'time', 'hr', 'payroll', 'projects', 'people', 'focus', 'challenges', 'hub', 'calendar', 'analytics']
 
 function loadInitial(): string[] {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved) return JSON.parse(saved) as string[]
+    if (saved) {
+      const list = JSON.parse(saved) as string[]
+      // Hub arrived after people had set their pins — pin it once for everyone, then respect their choice.
+      if (!localStorage.getItem('typeb-hr.pinned-hub-added')) {
+        localStorage.setItem('typeb-hr.pinned-hub-added', '1')
+        if (!list.includes('hub')) {
+          list.push('hub')
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+        }
+      }
+      return list
+    }
   } catch {
     // ignore
   }

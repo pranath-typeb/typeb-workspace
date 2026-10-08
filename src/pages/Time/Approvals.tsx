@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import Segmented from '../../components/Segmented'
 import EmptyState from '../../components/EmptyState'
 import { useUrlParam } from '../../lib/useUrlState'
 import FilterBar from '../../components/FilterBar'
@@ -8,6 +9,8 @@ import TimeSidebar from '../../components/TimeSidebar'
 import { CheckIcon, ClockIcon, CloseIcon } from '../../components/icons'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { avatarContent } from '../../components/Avatar'
+import { SESSION_ROLE } from '../../data/session'
+import { teamScope } from '../../data/access'
 import { CURRENT_USER_ID, personById, type Department } from '../../data/people'
 import {
   formatMinutes,
@@ -39,8 +42,21 @@ function approvalBadge(status: ApprovalStatus): string {
   return 'b-neutral'
 }
 
+// A Line Manager can only act on the Line Manager stage; once that's cleared, the week waits on HR, not on them.
+function myStage(s: WeekSubmission) {
+  const stage = nextReviewStage(s)
+  return SESSION_ROLE === 'manager' && stage === 'hr' ? null : stage
+}
+
 export default function Approvals() {
-  const submissions = useSubmissions()
+  const allSubmissions = useSubmissions()
+  // Line Managers review their direct reports only (never themselves); HR and Admin review everyone.
+  const scope = teamScope()
+  const submissions = useMemo(
+    () => (scope ? allSubmissions.filter((s) => s.personId !== CURRENT_USER_ID && scope.includes(s.personId)) : allSubmissions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allSubmissions],
+  )
   const entries = useTimeEntries()
   const navigate = useNavigate()
   const reviewer = personById(CURRENT_USER_ID)!
@@ -58,7 +74,7 @@ export default function Approvals() {
 
   const counts = useMemo(
     () => ({
-      'Awaiting me': submissions.filter((s) => nextReviewStage(s) !== null).length,
+      'Awaiting me': submissions.filter((s) => myStage(s) !== null).length,
       Pending: submissions.filter((s) => s.status === 'Pending').length,
       Approved: submissions.filter((s) => s.status === 'Approved').length,
       Rejected: submissions.filter((s) => s.status === 'Rejected').length,
@@ -74,7 +90,7 @@ export default function Approvals() {
 
   const byTab = useMemo(() => {
     if (tab === 'All') return submissions
-    if (tab === 'Awaiting me') return submissions.filter((s) => nextReviewStage(s) !== null)
+    if (tab === 'Awaiting me') return submissions.filter((s) => myStage(s) !== null)
     return submissions.filter((s) => s.status === tab)
   }, [submissions, tab])
 
@@ -93,10 +109,10 @@ export default function Approvals() {
   // reviewer rather than let them silently miss a submission waiting on their decision.
   const hiddenPendingCount = useMemo(() => {
     if (effectiveWeekFilter === 'All') return 0
-    return byTab.filter((s) => nextReviewStage(s) !== null && s.weekStart !== effectiveWeekFilter).length
+    return byTab.filter((s) => myStage(s) !== null && s.weekStart !== effectiveWeekFilter).length
   }, [byTab, effectiveWeekFilter])
 
-  const selectableIds = useMemo(() => filtered.filter((s) => nextReviewStage(s) !== null).map((s) => s.id), [filtered])
+  const selectableIds = useMemo(() => filtered.filter((s) => myStage(s) !== null).map((s) => s.id), [filtered])
   const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id))
 
   function toggleAll() {
@@ -136,7 +152,7 @@ export default function Approvals() {
   }, [filtered, entries, assignments, leaveRequests])
 
   const cleanIds = useMemo(
-    () => filtered.filter((s) => nextReviewStage(s) !== null && (flagsById.get(s.id)?.length ?? 1) === 0).map((s) => s.id),
+    () => filtered.filter((s) => myStage(s) !== null && (flagsById.get(s.id)?.length ?? 1) === 0).map((s) => s.id),
     [filtered, flagsById],
   )
 
@@ -152,7 +168,7 @@ export default function Approvals() {
     const byStage = new Map<ReviewStage, string[]>()
     ids.forEach((id) => {
       const sub = submissions.find((s) => s.id === id)
-      const stage = sub ? nextReviewStage(sub) : null
+      const stage = sub ? myStage(sub) : null
       if (!stage) return
       byStage.set(stage, [...(byStage.get(stage) ?? []), id])
     })
@@ -160,7 +176,7 @@ export default function Approvals() {
   }
 
   function approveOne(s: WeekSubmission) {
-    const stage = nextReviewStage(s)
+    const stage = myStage(s)
     if (!stage) return
     applyToSelection('Approved', [s.id])
   }
@@ -182,30 +198,12 @@ export default function Approvals() {
     <AppShell appIcon={<ClockIcon size={16} color="var(--color-text-secondary)" />} appLabel="Time" appHref="/time" sidebar={<TimeSidebar active="approvals" />}>
       <div className="page-title">Timesheet approvals</div>
 
-      <div style={{ display: 'flex', gap: 24, borderBottom: '1px solid var(--color-border-default)', overflowX: 'auto' }}>
-        {TABS.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            style={{
-              paddingBottom: 10,
-              fontSize: 14,
-              fontWeight: t === tab ? 600 : 500,
-              color: t === tab ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-              borderBottom: t === tab ? '2px solid var(--color-text-primary)' : '2px solid transparent',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {t}
-            <span className="mono" style={{ background: t === tab ? 'var(--color-background-inverse)' : 'var(--color-background-muted)', color: t === tab ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)', borderRadius: 9999, fontSize: 11, padding: '1px 7px' }}>
-              {counts[t]}
-            </span>
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Timesheets"
+        value={tab}
+        options={TABS.map((t) => ({ value: t, label: t, count: counts[t] }))}
+        onChange={(v) => setTab(v as Tab)}
+      />
 
       {hiddenPendingCount > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, background: 'var(--color-status-warning-bg)', border: '1px solid var(--color-status-warning-border)', borderRadius: 10, padding: '14px 16px' }}>
@@ -286,7 +284,7 @@ export default function Approvals() {
             {filtered.map((s) => {
               const person = personById(s.personId)
               const minutes = minutesForPersonWeek(entries, s.personId, s.weekStart)
-              const stage = nextReviewStage(s)
+              const stage = myStage(s)
               return (
                 <tr key={s.id} className="task-row" style={{ cursor: 'pointer' }} onClick={() => openDetail(s)}>
                   <td className="td2" onClick={(e) => e.stopPropagation()}>

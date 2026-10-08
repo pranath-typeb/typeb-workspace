@@ -1,3 +1,4 @@
+import { inDirectory, flagsFor, useAccounts } from '../../data/accounts'
 import { useMemo, useState } from 'react'
 import EmptyState from '../../components/EmptyState'
 import { useUrlParam } from '../../lib/useUrlState'
@@ -12,12 +13,14 @@ import FilterBar from '../../components/FilterBar'
 const departments: Department[] = ['Technology', 'Growth', 'Strategy', 'Operations', 'People']
 
 export default function Directory() {
+  useAccounts()
   const [query, setQuery] = useUrlParam('q', '')
   const [dept, setDept] = useUrlParam<'All' | Department>('dept', 'All')
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return people.filter((p) => {
+      if (!inDirectory(p.id)) return false
       const matchesQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
@@ -27,7 +30,7 @@ export default function Directory() {
       const matchesDept = dept === 'All' || p.department === dept
       return matchesQuery && matchesDept
     })
-  }, [query, dept])
+  }, [query, dept]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <AppShell

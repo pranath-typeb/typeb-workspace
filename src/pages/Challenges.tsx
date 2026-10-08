@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Segmented from '../components/Segmented'
 import DatePicker from '../components/DatePicker'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronLeftIcon, CloseIcon, FlameIcon, FootprintsIcon, TrophyIcon } from '../components/icons'
@@ -399,20 +400,16 @@ export default function Challenges() {
             </button>
           </div>
 
+          <Segmented
+            ariaLabel="Challenges"
+            value={tab}
+            options={(['active', 'upcoming', 'past'] as ChallengeStatus[]).map((st) => ({ value: st, label: st[0].toUpperCase() + st.slice(1), count: grouped[st].length }))}
+            onChange={(v) => {
+              setTab(v as ChallengeStatus)
+              setSelectedId(null)
+            }}
+          />
           <div className="focus-chips scroll-x" style={{ marginTop: 0 }}>
-            {(['active', 'upcoming', 'past'] as ChallengeStatus[]).map((s) => (
-              <button
-                key={s}
-                className={tab === s ? 'active' : ''}
-                onClick={() => {
-                  setTab(s)
-                  setSelectedId(null)
-                }}
-              >
-                {s[0].toUpperCase() + s.slice(1)} <span className="mono">{grouped[s].length}</span>
-              </button>
-            ))}
-            {inTab.length > 1 && <span style={{ width: 1, background: 'var(--color-border-default)', margin: '2px 4px' }} />}
             {inTab.length > 1 &&
               inTab.map((c) => (
                 <button key={c.id} className={selected?.id === c.id ? 'active' : ''} onClick={() => setSelectedId(c.id)}>

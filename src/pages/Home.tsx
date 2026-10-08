@@ -23,6 +23,7 @@ import { CakeIcon, ChevronRightIcon, FlagIcon, PlayIcon, StopIcon, TimerActivity
 import WellbeingRow from '../components/WellbeingRow'
 import DialClock from '../components/DialClock'
 import WhoIsOff from '../components/WhoIsOff'
+import { QuickLinksCard, TodayCard } from '../components/DashWidgets'
 
 const DAILY_TARGET_MINUTES = 480
 
@@ -448,6 +449,9 @@ export default function Home() {
                     ))}
                   </div>
                 </div>
+
+                <TodayCard order={6} />
+                <QuickLinksCard order={7} />
 
             </div>
           </div>

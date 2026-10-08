@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   BellIcon,
+  BookIcon,
   IdBadgeIcon,
   CalendarIcon,
   ChartIcon,
@@ -41,6 +42,9 @@ import { setTimerBillable, setTimerCategory, setTimerDescription, setTimerProjec
 import { triggerScreenRipple } from '../data/screenRipple'
 import { setTheme, useTheme, type Theme } from '../data/theme'
 import MobileNav from './MobileNav'
+import RoleSwitcher from './RoleSwitcher'
+import { can } from '../data/access'
+import { ROLE_META, SESSION_ROLE } from '../data/session'
 
 interface AppDef {
   key: string
@@ -50,18 +54,24 @@ interface AppDef {
   icon: (color: string) => JSX.Element
 }
 
-const apps: AppDef[] = [
+const allApps: AppDef[] = [
   { key: 'dashboard', label: 'Dashboard', description: 'Your day at a glance', to: '/', icon: (c) => <GridIcon size={16} color={c} /> },
   { key: 'time', label: 'Time', description: 'Track hours and timesheets', to: '/time', icon: (c) => <ClockIcon size={16} color={c} /> },
   { key: 'hr', label: 'HR', description: 'Leave, policies, people ops', to: '/hr/leave', icon: (c) => <IdBadgeIcon size={16} color={c} /> },
   { key: 'payroll', label: 'Payroll', description: 'Runs, payslips and reviews', to: '/payroll', icon: (c) => <WalletIcon size={16} color={c} /> },
   { key: 'projects', label: 'Projects', description: 'Delivery and staffing', to: '/projects', icon: (c) => <PresentationIcon size={16} color={c} /> },
   { key: 'people', label: 'People', description: 'Directory and org', to: '/people', icon: (c) => <PeopleIcon size={16} color={c} /> },
+  { key: 'hub', label: 'Hub', description: 'Docs, learning and shared access', to: '/hub', icon: (c) => <BookIcon size={16} color={c} /> },
   { key: 'calendar', label: 'Calendar', description: 'Company-wide', to: '/calendar', icon: (c) => <CalendarIcon size={16} color={c} /> },
   { key: 'focus', label: 'Focus', description: 'Timer, sounds and breaks', to: '/focus', icon: (c) => <TargetIcon size={16} color={c} /> },
   { key: 'challenges', label: 'Challenges', description: 'Team step competitions', to: '/challenges', icon: (c) => <TrophyIcon size={16} color={c} /> },
   { key: 'analytics', label: 'Analytics', description: 'Capacity and utilisation', to: '/analytics', icon: (c) => <ChartIcon size={16} color={c} /> },
 ]
+
+// Apps the signed-in role can use; Payroll opens on "My payroll" for people who don't run payroll.
+const apps: AppDef[] = allApps
+  .filter((a) => a.key !== 'analytics' || can('analytics.view'))
+  .map((a) => (a.key === 'payroll' && !can('payroll.manage') ? { ...a, to: '/payroll/my', description: 'Your pay and payslips' } : a))
 
 interface NotificationDef {
   id: string
@@ -82,6 +92,7 @@ const initialNotifications: NotificationDef[] = [
 function activeAppKey(pathname: string): string {
   if (pathname === '/') return 'dashboard'
   if (pathname.startsWith('/hr')) return 'hr'
+  if (pathname.startsWith('/hub')) return 'hub'
   if (pathname.startsWith('/people')) return 'people'
   if (pathname.startsWith('/time')) return 'time'
   if (pathname.startsWith('/payroll')) return 'payroll'
@@ -522,7 +533,7 @@ export default function BottomNav() {
                   <Link to={`/people/${currentUser.id}`} className="bn-profile-header" onClick={() => setProfileOpen(false)}>
                     <div className="avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{avatarContent(currentUser)}</div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--nav-fg)' }}>{currentUser.name}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--nav-fg)', display: 'flex', alignItems: 'center', gap: 6 }}>{currentUser.name} <span className="role-chip">{ROLE_META[SESSION_ROLE].short}</span></div>
                       <div style={{ fontSize: 11, color: 'var(--nav-fg-subtle)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentUser.email}</div>
                     </div>
                   </Link>
@@ -553,6 +564,7 @@ export default function BottomNav() {
                   <button className="bn-popover-row" style={{ width: '100%' }} onClick={signOut}>
                     <LogOutIcon size={16} color="var(--nav-fg-muted)" /> Sign out
                   </button>
+                  <RoleSwitcher onDark />
 
                   <div style={{ borderTop: '1px solid var(--nav-border)', marginTop: 6, paddingTop: 10 }}>
                     <div className="bn-popover-title" style={{ padding: '0 8px 6px' }}>Theme</div>

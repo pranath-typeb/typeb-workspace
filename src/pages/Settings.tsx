@@ -5,6 +5,9 @@ import { CURRENT_USER_ID, updatePerson, usePeople } from '../data/people'
 import { setTheme, useTheme, type Theme } from '../data/theme'
 import { showToast } from '../data/toast'
 import Toggle from '../components/Toggle'
+import AccessPanel from '../components/AccessPanel'
+import AccountsPanel from '../components/AccountsPanel'
+import { useCan } from '../data/access'
 import { hapticsSupportLabel } from '../data/haptics'
 import { feedback, playUiSound, updateUiSoundSettings, useUiSoundSettings, type UiSoundKind } from '../data/uiSounds'
 import { useNavPosition, setNavPosition, useNavPinned, setNavPinned, type NavPosition } from '../data/navPosition'
@@ -16,6 +19,7 @@ import {
   MoonIcon,
   PaletteIcon,
   PeopleIcon,
+  PolicyIcon,
   SettingsGearIcon,
   SunIcon,
 } from '../components/icons'
@@ -58,14 +62,18 @@ const SECTIONS = [
   { key: 'notifications', label: 'Notifications', icon: BellIcon },
   { key: 'appearance', label: 'Appearance', icon: PaletteIcon },
   { key: 'security', label: 'Security', icon: LockIcon },
+  { key: 'access', label: 'Roles & Access', icon: PolicyIcon },
+  { key: 'accounts', label: 'Accounts', icon: PeopleIcon },
+  { key: 'about', label: 'About', icon: SettingsGearIcon },
 ] as const
 
 type SectionKey = (typeof SECTIONS)[number]['key']
 
 function SettingsSidebar({ active, onChange }: { active: SectionKey; onChange: (k: SectionKey) => void }) {
+  const canAccess = useCan('access.manage')
   return (
     <>
-      {SECTIONS.map((s) => (
+      {SECTIONS.filter((s) => (s.key !== 'access' && s.key !== 'accounts') || canAccess).map((s) => (
         <button
           key={s.key}
           className={active === s.key ? 'navitem' : 'navitem-sm'}
@@ -162,6 +170,18 @@ export default function Settings() {
 
   return (
     <AppShell appIcon={<SettingsGearIcon size={16} color="var(--color-text-secondary)" />} appLabel="Settings" appHref="/settings" sidebar={<SettingsSidebar active={section} onChange={setSection} />}>
+      {section === 'access' && <AccessPanel />}
+      {section === 'accounts' && <AccountsPanel />}
+      {section === 'about' && (
+        <>
+          <div className="page-title">About</div>
+          <div className="card" style={{ maxWidth: 520, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14, lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 650 }}>Type B OS</div>
+            <div style={{ color: 'var(--color-text-secondary)' }}>One workspace for time, people, payroll, projects, HR and the company's written knowledge. Roles decide what each person sees; Settings → Roles &amp; Access shows how.</div>
+          </div>
+        </>
+      )}
+
       {section === 'profile' && (
         <>
           <div className="page-title">Profile</div>

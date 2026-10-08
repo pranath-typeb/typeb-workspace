@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { showToast } from './toast'
+import { supabase } from '../lib/supabaseClient'
 
 // Review-side extras that sit next to a payroll period without touching its synced database row:
 // supporting notes/evidence, attached documents, and an audit trail of edits. Kept per period id in
@@ -63,8 +64,50 @@ export function usePayrollExtras(periodId: string | undefined): PayrollExtras {
   return (periodId && value[periodId]) || {}
 }
 
+interface PayrollExtrasRow {
+  period_id: string
+  evidence: string | null
+  review_notes: string | null
+  documents: PayrollDocument[] | null
+  edits: PayrollEdit[] | null
+}
+
+async function hydrateFromSupabase() {
+  const { data, error } = await supabase.from('payroll_extras').select('*')
+  if (error || !data) return
+  const next: Record<string, PayrollExtras> = {}
+  for (const row of data as PayrollExtrasRow[]) {
+    next[row.period_id] = {
+      evidence: row.evidence ?? undefined,
+      reviewNotes: row.review_notes ?? undefined,
+      documents: row.documents ?? undefined,
+      edits: row.edits ?? undefined,
+    }
+  }
+  commit(next)
+}
+
+hydrateFromSupabase()
+
+function syncUpsert(periodId: string, extras: PayrollExtras) {
+  supabase
+    .from('payroll_extras')
+    .upsert({
+      period_id: periodId,
+      evidence: extras.evidence ?? null,
+      review_notes: extras.reviewNotes ?? null,
+      documents: extras.documents ?? null,
+      edits: extras.edits ?? null,
+    })
+    .then(({ error }) => {
+      if (error) showToast('Could not sync payroll notes to the server', 'danger')
+    })
+}
+
 function patch(periodId: string, fn: (e: PayrollExtras) => PayrollExtras) {
-  commit({ ...state, [periodId]: fn(state[periodId] ?? {}) })
+  const next = fn(state[periodId] ?? {})
+  commit({ ...state, [periodId]: next })
+  syncUpsert(periodId, next)
 }
 
 export function recordEdits(periodId: string, by: string, changes: { field: string; from: string; to: string }[]) {

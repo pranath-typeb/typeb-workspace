@@ -1,3 +1,4 @@
+import { useCan } from '../../data/access'
 import { Link, useParams } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import PeopleSidebar from '../../components/PeopleSidebar'
@@ -95,6 +96,10 @@ export default function Profile() {
   const periods = person ? allPeriods.filter((p) => p.personId === person.id) : []
   const currentPeriod = periods[0]
   const history = useHistoryFor(person?.id)
+  const canRecords = useCan('people.records')
+  const canPayAccess = useCan('payroll.manage')
+  const canPrivate = person?.id === CURRENT_USER_ID || canRecords
+  const canPay = person?.id === CURRENT_USER_ID || canPayAccess
 
   if (!person) {
     return (
@@ -187,7 +192,7 @@ export default function Profile() {
           </div>
         </div>
 
-        <div className="card" style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {canPrivate && <div className="card" style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Emergency contact</div>
           {person.emergencyContact ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -203,11 +208,11 @@ export default function Profile() {
           ) : (
             <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)' }}>No emergency contact on file.</div>
           )}
-        </div>
+        </div>}
       </div>
 
       <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>
-        <div className="card" style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {canPrivate && <div className="card" style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Personal details</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ display: 'flex', gap: 16 }}>
@@ -220,7 +225,7 @@ export default function Profile() {
             </div>
             <Field label="Mail" value={person.personalEmail ?? '—'} />
           </div>
-        </div>
+        </div>}
 
         <div className="card" style={{ flex: 1, minWidth: 320, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Employment details</div>
@@ -241,7 +246,7 @@ export default function Profile() {
         </div>
       </div>
 
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {canPrivate && <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Employment history</div>
         {history.length === 0 ? (
           <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)', padding: '10px 0' }}>No history on file yet.</div>
@@ -275,8 +280,9 @@ export default function Profile() {
             })}
           </div>
         )}
-      </div>
+      </div>}
 
+      {canPay && <>
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontWeight: 600, fontSize: 14 }}>Payslip history</div>
@@ -350,6 +356,7 @@ export default function Profile() {
           <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)' }}>No pay cycle data yet.</div>
         )}
       </div>
+      </>}
 
       {(manager || reports.length > 0) && (
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>

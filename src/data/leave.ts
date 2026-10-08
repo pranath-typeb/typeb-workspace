@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
+import { CURRENT_USER_ID, personById } from './people'
 
 export type LeaveType = 'PTO' | 'Sick Leave' | 'Unpaid Time Off' | 'Accrued Public Holiday' | 'LIEU'
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected'
+export type LeaveUnit = 'Full Day' | 'Half Day (AM)' | 'Half Day (PM)'
+// A request track can also be 'N/A' — there's no line manager to review (e.g. the founder).
+export type TrackStatus = LeaveStatus | 'N/A'
+
+// The HR person who reviews every leave request's HR/Admin track, same role the live
+// reference assigns to a People-department reviewer.
+export const HR_REVIEWER_ID = 'fatima-al-sayed'
 
 export interface LeaveRequest {
   id: string
@@ -12,6 +20,31 @@ export interface LeaveRequest {
   status: LeaveStatus
   requestedBy: string
   days: number
+  unit?: LeaveUnit
+  description?: string
+  lineManagerStatus?: TrackStatus
+  lineManagerName?: string
+  hrStatus?: TrackStatus
+  hrName?: string
+}
+
+// The overall status shown everywhere that only cares about one badge (Home, Calendar,
+// timesheetFlags, etc.) — rejected if either track rejects, approved once both tracks clear,
+// otherwise pending. 'N/A' counts as cleared (no line manager to wait on).
+export function overallLeaveStatus(lineManagerStatus: TrackStatus, hrStatus: TrackStatus): LeaveStatus {
+  if (lineManagerStatus === 'Rejected' || hrStatus === 'Rejected') return 'Rejected'
+  const lineManagerClear = lineManagerStatus === 'Approved' || lineManagerStatus === 'N/A'
+  if (lineManagerClear && hrStatus === 'Approved') return 'Approved'
+  return 'Pending'
+}
+
+// The last calendar day a request covers, for a "Start Date – End Date" style column —
+// formatted the same "DD-Mon-YYYY" way as req.date, not leaveWorkingDays' internal ISO form.
+export function leaveEndDate(req: Pick<LeaveRequest, 'date' | 'days'>): string {
+  const days = leaveWorkingDays(req)
+  const lastIso = days[days.length - 1]
+  if (!lastIso) return req.date
+  return formatLeaveDate(new Date(lastIso + 'T00:00:00'))
 }
 
 const STORAGE_KEY = 'typeb-hr.leave-requests.v1'
@@ -31,8 +64,8 @@ const seedRequests: LeaveRequest[] = [
   { id: 'l12', type: 'Unpaid Time Off', date: '12-Dec-2026', status: 'Pending', requestedBy: 'Oliver Bennett', days: 2 },
   { id: 'l13', type: 'LIEU', date: '08-Jan-2027', status: 'Approved', requestedBy: 'Sara Kowalski', days: 1 },
   { id: 'l14', type: 'PTO', date: '20-Jan-2027', status: 'Pending', requestedBy: 'Tomás Rivera', days: 3 },
-  { id: 'l15', type: 'PTO', date: '24-Oct-2026', status: 'Approved', requestedBy: 'Pranath', days: 2 },
-  { id: 'l16', type: 'LIEU', date: '02-Oct-2026', status: 'Pending', requestedBy: 'Pranath', days: 1 },
+  { id: 'l15', type: 'PTO', date: '24-Oct-2026', status: 'Approved', requestedBy: 'Pranath', days: 2, unit: 'Full Day', description: 'Family trip', lineManagerStatus: 'N/A', hrStatus: 'Approved', hrName: 'Fatima Al-Sayed' },
+  { id: 'l16', type: 'LIEU', date: '02-Oct-2026', status: 'Pending', requestedBy: 'Pranath', days: 1, unit: 'Full Day', lineManagerStatus: 'N/A', hrStatus: 'Pending', hrName: 'Fatima Al-Sayed' },
   { id: 'l17', type: 'PTO', date: '15-Oct-2026', status: 'Approved', requestedBy: 'Devon Marsh', days: 3 },
   { id: 'l18', type: 'Sick Leave', date: '03-Nov-2026', status: 'Pending', requestedBy: 'Isabela Costa', days: 1 },
   { id: 'l19', type: 'Unpaid Time Off', date: '20-Nov-2026', status: 'Rejected', requestedBy: 'Kwame Mensah', days: 2 },
@@ -58,7 +91,7 @@ function toYmd(d: Date): string {
   return `${d.getFullYear()}-${m}-${day}`
 }
 
-function formatLeaveDate(d: Date): string {
+export function formatLeaveDate(d: Date): string {
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-')
 }
 
@@ -159,6 +192,12 @@ interface LeaveRequestRow {
   status: LeaveStatus
   requested_by: string
   days: number
+  unit: LeaveUnit | null
+  description: string | null
+  line_manager_status: TrackStatus | null
+  line_manager_name: string | null
+  hr_status: TrackStatus | null
+  hr_name: string | null
 }
 
 function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
@@ -169,6 +208,12 @@ function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
     status: row.status,
     requestedBy: row.requested_by,
     days: row.days,
+    unit: row.unit ?? undefined,
+    description: row.description ?? undefined,
+    lineManagerStatus: row.line_manager_status ?? undefined,
+    lineManagerName: row.line_manager_name ?? undefined,
+    hrStatus: row.hr_status ?? undefined,
+    hrName: row.hr_name ?? undefined,
   }
 }
 
@@ -180,6 +225,12 @@ function leaveRequestToRow(r: LeaveRequest): LeaveRequestRow {
     status: r.status,
     requested_by: r.requestedBy,
     days: r.days,
+    unit: r.unit ?? null,
+    description: r.description ?? null,
+    line_manager_status: r.lineManagerStatus ?? null,
+    line_manager_name: r.lineManagerName ?? null,
+    hr_status: r.hrStatus ?? null,
+    hr_name: r.hrName ?? null,
   }
 }
 
@@ -217,15 +268,31 @@ function syncDelete(id: string) {
     })
 }
 
-export function addLeaveRequest(input: Omit<LeaveRequest, 'id' | 'status'>) {
+// Stamps who reviews a new request: the requester's own line manager (or 'N/A' when they
+// have none, e.g. the founder), and the designated HR reviewer for everyone else.
+function reviewersFor(requestedBy: string): { lineManagerStatus: TrackStatus; lineManagerName?: string; hrStatus: TrackStatus; hrName?: string } {
+  const requester = requestedBy === personById(CURRENT_USER_ID)?.name ? personById(CURRENT_USER_ID) : undefined
+  const manager = requester?.managerId ? personById(requester.managerId) : undefined
+  const hrReviewer = personById(HR_REVIEWER_ID)
+  return {
+    lineManagerStatus: requester && !requester.managerId ? 'N/A' : 'Pending',
+    lineManagerName: manager?.name,
+    hrStatus: 'Pending',
+    hrName: hrReviewer?.name,
+  }
+}
+
+export function addLeaveRequest(input: Omit<LeaveRequest, 'id' | 'status' | 'lineManagerStatus' | 'lineManagerName' | 'hrStatus' | 'hrName'>): LeaveRequest {
   const request: LeaveRequest = {
     ...input,
     id: `l${Date.now()}`,
     status: 'Pending',
+    ...reviewersFor(input.requestedBy),
   }
   setState([request, ...state])
   syncUpsert(request)
   showToast(`${request.type} request submitted for ${request.date}`, 'success')
+  return request
 }
 
 export function updateLeaveRequest(id: string, patch: Partial<Omit<LeaveRequest, 'id'>>) {
@@ -260,4 +327,15 @@ export function useLeaveRequests(): LeaveRequest[] {
 export const PTO_TOTAL_ACCRUED = 14.5
 export const PTO_TOTAL_USED = 3
 export const LIEU_GRANTED = 2
-export const LEAVE_CYCLE = '26 January 2026 — 25 January 2027'
+
+// A 12-month cycle anchored to the person's join-date anniversary, containing today — e.g.
+// someone who joined on 4 January runs each cycle 4 Jan – 3 Jan, not a shared calendar year.
+export function leaveCycleFor(startDateIso: string, today: Date = new Date()): { start: Date; end: Date; label: string; monthsLeft: number } {
+  const joined = new Date(startDateIso + 'T00:00:00')
+  let start = new Date(today.getFullYear(), joined.getMonth(), joined.getDate())
+  if (start > today) start = new Date(today.getFullYear() - 1, joined.getMonth(), joined.getDate())
+  const end = new Date(start.getFullYear() + 1, start.getMonth(), start.getDate() - 1)
+  const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const monthsLeft = Math.max(0, Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24 * 30.44)))
+  return { start, end, label: `${fmt(start)} — ${fmt(end)}`, monthsLeft }
+}

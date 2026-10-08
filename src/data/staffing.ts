@@ -48,6 +48,27 @@ const seedAssignments: Assignment[] = [
   // At capacity: 38h/wk ≈ 95% of monthly capacity
   { id: 's21', personId: 'rohan-kapoor', projectId: 'union-hr-portal', hoursPerWeek: 38, startDate: '2026-05-15', openEnded: true },
   { id: 's22', personId: 'chloe-dubois', projectId: 'westgate-retainer', hoursPerWeek: 8, startDate: '2026-01-01', openEnded: true },
+  // Everyone below had no staffing assignment at all, which silently fell back to the flat
+  // 40h/wk cap in Reporting/Timesheets instead of their own allocation — filled in for real.
+  { id: 's23', personId: 'nabeel-syed', projectId: 'cobalt-pipeline', hoursPerWeek: 20, startDate: '2026-09-01', openEnded: true },
+  { id: 's24', personId: 'batool-abdullah', projectId: 'union-hr-portal', hoursPerWeek: 25, startDate: '2026-09-01', openEnded: true },
+  { id: 's25', personId: 'chamika-wijeratne', projectId: 'pinecrest-crm', hoursPerWeek: 18, startDate: '2026-09-01', openEnded: true },
+  { id: 's26', personId: 'conor-burke-gaffney', projectId: 'echo-initiative', hoursPerWeek: 22, startDate: '2026-09-01', openEnded: true },
+  { id: 's27', personId: 'eduardo-tovar', projectId: 'talon-security-audit', hoursPerWeek: 15, startDate: '2026-09-01', openEnded: true },
+  { id: 's28', personId: 'marcus-chen', projectId: 'quartz-mobile', hoursPerWeek: 30, startDate: '2026-09-01', openEnded: true },
+  { id: 's29', personId: 'layla-haddad', projectId: 'summit-partnership', hoursPerWeek: 20, startDate: '2026-09-01', openEnded: true },
+  { id: 's30', personId: 'tomas-rivera', projectId: 'vertex-data-lake', hoursPerWeek: 24, startDate: '2026-09-01', openEnded: true },
+  { id: 's31', personId: 'amina-diallo', projectId: 'westgate-retainer', hoursPerWeek: 10, startDate: '2026-09-01', openEnded: true },
+  { id: 's32', personId: 'oliver-bennett', projectId: 'echo-program-keystone', hoursPerWeek: 28, startDate: '2026-09-01', openEnded: true },
+  { id: 's33', personId: 'sara-kowalski', projectId: 'echo-program-stonebridge', hoursPerWeek: 16, startDate: '2026-09-01', openEnded: true },
+  { id: 's34', personId: 'jordan-lee', projectId: 'nimbus-onboarding', hoursPerWeek: 20, startDate: '2026-09-01', openEnded: true },
+  { id: 's35', personId: 'diego-alvarez', projectId: 'beacon-support', hoursPerWeek: 12, startDate: '2026-09-01', openEnded: true },
+  { id: 's36', personId: 'henrik-larsen', projectId: 'falcon-launch', hoursPerWeek: 25, startDate: '2026-09-01', openEnded: true },
+  { id: 's37', personId: 'aaliyah-johnson', projectId: 'cobalt-launch', hoursPerWeek: 18, startDate: '2026-09-01', openEnded: true },
+  { id: 's38', personId: 'viktor-petrov', projectId: 'echo-migration', hoursPerWeek: 20, startDate: '2026-09-01', openEnded: true },
+  { id: 's39', personId: 'samuel-osei', projectId: 'atlas-launch', hoursPerWeek: 15, startDate: '2026-09-01', openEnded: true },
+  { id: 's40', personId: 'lucia-fernandez', projectId: 'vantage-crm', hoursPerWeek: 22, startDate: '2026-09-01', openEnded: true },
+  { id: 's41', personId: 'ben-okafor', projectId: 'orbit-analytics', hoursPerWeek: 20, startDate: '2026-09-01', openEnded: true },
 ]
 
 function load(): Assignment[] {

@@ -1,3 +1,4 @@
+import { SESSION_PERSON_ID } from './session'
 import { useEffect, useState } from 'react'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
@@ -48,11 +49,13 @@ export interface Person {
 
 const STORAGE_KEY = 'typeb-hr.people.v1'
 
-export const CURRENT_USER_ID = 'pranath-b'
+// The seeded founder record + his seeded rows; CURRENT_USER_ID is whoever signed in (see session.ts).
+export const OWNER_ID = 'pranath-b'
+export const CURRENT_USER_ID = SESSION_PERSON_ID
 
 const seedPeople: Person[] = [
   {
-    id: CURRENT_USER_ID,
+    id: OWNER_ID,
     name: 'Pranath',
     initials: 'PB',
     avatarUrl: pranathAvatar,
@@ -859,6 +862,12 @@ export function usePeople(): Person[] {
 
 export function personById(id: string): Person | undefined {
   return people.find((p) => p.id === id)
+}
+
+// leave.ts (and a few other older stores) keep requestedBy as a display name rather than
+// an id — this resolves that back to a real person for pages that need department/avatar.
+export function personByName(name: string): Person | undefined {
+  return people.find((p) => p.name === name)
 }
 
 export function localTimeFor(timezone: string): string {

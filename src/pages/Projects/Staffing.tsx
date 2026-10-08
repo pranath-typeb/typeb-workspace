@@ -1,8 +1,11 @@
+import { inDirectory, flagsFor, useAccounts } from '../../data/accounts'
 import { Fragment, useMemo, useState } from 'react'
+import Segmented from '../../components/Segmented'
 import EmptyState from '../../components/EmptyState'
 import { useUrlParam, useUrlFlag } from '../../lib/useUrlState'
 import FilterBar from '../../components/FilterBar'
 import { Link } from 'react-router-dom'
+import { Can } from '../../components/Guard'
 import AppShell from '../../components/AppShell'
 import { NavGroupLabel, NavItem } from '../../components/NavItem'
 import { BuildingIcon, ProjectsIcon, StaffingIcon, PresentationIcon } from '../../components/icons'
@@ -95,7 +98,7 @@ export default function Staffing() {
     setAnchor(todayLocal())
   }
 
-  const scoped = useMemo(() => people.filter((p) => (scope === 'Direct' ? !p.payrollExcluded : p.payrollExcluded)), [scope])
+  const scoped = useMemo(() => people.filter((p) => flagsFor(p.id).resources && (scope === 'Direct' ? !p.payrollExcluded : p.payrollExcluded)), [scope])
 
   const rows = useMemo(() => {
     return scoped.map((p) => {
@@ -221,8 +224,8 @@ export default function Staffing() {
         <>
           <NavGroupLabel label="General" />
           <NavItem to="/projects" icon={<ProjectsIcon />} label="Projects" />
-          <NavItem to="/projects/staffing" icon={<StaffingIcon color="var(--color-text-inverse)" />} label="Staffing" active />
-          <NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" />
+          <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon color="var(--color-text-inverse)" />} label="Staffing" active /></Can>
+          <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" /></Can>
         </>
       }
     >
@@ -230,14 +233,14 @@ export default function Staffing() {
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <SegmentedToggle value={granularity} options={['Weekly', 'Monthly', 'Yearly']} onChange={(v) => changeGranularity(v as Granularity)} />
+          <Segmented ariaLabel="Period" value={granularity} options={['Weekly', 'Monthly', 'Yearly'].map((o) => ({ value: o, label: o }))} onChange={(v) => changeGranularity(v as Granularity)} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'nowrap' }}>
             <button className="btn-outline" style={{ width: 32, padding: 0, justifyContent: 'center', flexShrink: 0 }} onClick={() => step(-1)} aria-label="Previous period">‹</button>
             <div className="serif" style={{ fontSize: 16, letterSpacing: '-0.4px', minWidth: 110, textAlign: 'center' }}>{range.label}</div>
             <button className="btn-outline" style={{ width: 32, padding: 0, justifyContent: 'center', flexShrink: 0 }} onClick={() => step(1)} aria-label="Next period">›</button>
           </div>
         </div>
-        <SegmentedToggle value={view} options={['List', 'Timeline']} onChange={(v) => setView(v as 'List' | 'Timeline')} />
+        <Segmented ariaLabel="View" value={view} options={['List', 'Timeline'].map((o) => ({ value: o, label: o }))} onChange={(v) => setView(v as 'List' | 'Timeline')} />
       </div>
 
       <div className="stat-strip" style={{ display: 'flex', border: '1px solid var(--color-border-default)', borderRadius: 14, overflow: 'hidden' }}>
@@ -255,29 +258,12 @@ export default function Staffing() {
         ))}
       </div>
 
-      <div className="scroll-x" style={{ display: 'flex', gap: 24, borderBottom: '1px solid var(--color-border-default)' }}>
-        {(Object.keys(counts) as FilterTab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            style={{
-              paddingBottom: 10,
-              fontSize: 14,
-              fontWeight: t === tab ? 600 : 500,
-              color: t === tab ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-              borderBottom: t === tab ? '2px solid var(--color-text-primary)' : '2px solid transparent',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            {t}
-            <span className="mono" style={{ background: t === tab ? 'var(--color-background-inverse)' : 'var(--color-background-muted)', color: t === tab ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)', borderRadius: 9999, fontSize: 11, padding: '1px 7px' }}>
-              {counts[t]}
-            </span>
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Show"
+        value={tab}
+        options={(Object.keys(counts) as FilterTab[]).map((t) => ({ value: t, label: t, count: counts[t] }))}
+        onChange={(v) => setTab(v as FilterTab)}
+      />
 
       <FilterBar
         search={{ value: query, onChange: setQuery, placeholder: 'Search name or job title' }}
@@ -452,30 +438,6 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div>
       <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>{label}</div>
       <div className="mono" style={{ fontSize: 16, fontWeight: 600 }}>{value}</div>
-    </div>
-  )
-}
-
-function SegmentedToggle({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
-  return (
-    <div style={{ display: 'flex', background: 'var(--color-background-muted)', borderRadius: 10, padding: 2 }}>
-      {options.map((opt) => (
-        <button
-          key={opt}
-          onClick={() => onChange(opt)}
-          style={{
-            padding: '6px 12px',
-            fontSize: 13,
-            fontWeight: 600,
-            borderRadius: 8,
-            whiteSpace: 'nowrap',
-            background: value === opt ? 'var(--color-background-inverse)' : 'transparent',
-            color: value === opt ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)',
-          }}
-        >
-          {opt}
-        </button>
-      ))}
     </div>
   )
 }

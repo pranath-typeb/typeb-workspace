@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import DatePicker from './DatePicker'
-import { addLeaveRequest, updateLeaveRequest, type LeaveRequest, type LeaveType } from '../data/leave'
+import { addLeaveRequest, updateLeaveRequest, type LeaveRequest, type LeaveType, type LeaveUnit } from '../data/leave'
 import { CloseIcon } from './icons'
 import { Select } from './SearchableSelect'
 
@@ -12,6 +12,7 @@ interface RequestLeaveModalProps {
 }
 
 const leaveTypes: LeaveType[] = ['PTO', 'Sick Leave', 'Unpaid Time Off', 'Accrued Public Holiday', 'LIEU']
+const units: LeaveUnit[] = ['Full Day', 'Half Day (AM)', 'Half Day (PM)']
 
 function formatDate(iso: string): string {
   const d = new Date(iso + 'T00:00:00')
@@ -29,16 +30,25 @@ function toInputDate(display: string): string {
 export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 'PTO', editing }: RequestLeaveModalProps) {
   const [type, setType] = useState<LeaveType>(editing?.type ?? defaultType)
   const [date, setDate] = useState(editing ? toInputDate(editing.date) : '')
+  const [unit, setUnit] = useState<LeaveUnit>(editing?.unit ?? 'Full Day')
   const [days, setDays] = useState(editing?.days ?? 1)
+  const [description, setDescription] = useState(editing?.description ?? '')
 
   const canSubmit = date.length > 0 && days > 0
 
+  function changeUnit(next: LeaveUnit) {
+    setUnit(next)
+    if (next !== 'Full Day') setDays(0.5)
+    else if (days === 0.5) setDays(1)
+  }
+
   function submit() {
     if (!canSubmit) return
+    const trimmedDescription = description.trim() || undefined
     if (editing) {
-      updateLeaveRequest(editing.id, { type, date: formatDate(date), days })
+      updateLeaveRequest(editing.id, { type, date: formatDate(date), days, unit, description: trimmedDescription })
     } else {
-      addLeaveRequest({ type, date: formatDate(date), requestedBy, days })
+      addLeaveRequest({ type, date: formatDate(date), requestedBy, days, unit, description: trimmedDescription })
     }
     onClose()
   }
@@ -67,7 +77,15 @@ export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 
             <div className="field-label">Date</div>
             <DatePicker value={date} onChange={setDate} />
           </div>
-          <div style={{ width: 100 }}>
+          <div style={{ width: 150 }}>
+            <div className="field-label">Unit</div>
+            <Select className="input" value={unit} onChange={(e) => changeUnit(e.target.value as LeaveUnit)}>
+              {units.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </Select>
+          </div>
+          <div style={{ width: 90 }}>
             <div className="field-label">Days</div>
             <input
               className="input"
@@ -75,9 +93,22 @@ export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 
               min={0.5}
               step={0.5}
               value={days}
+              disabled={unit !== 'Full Day'}
               onChange={(e) => setDays(Number(e.target.value))}
             />
           </div>
+        </div>
+
+        <div>
+          <div className="field-label">Description (optional)</div>
+          <textarea
+            className="input"
+            rows={2}
+            style={{ resize: 'vertical' }}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Anything your reviewer should know"
+          />
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 4 }}>

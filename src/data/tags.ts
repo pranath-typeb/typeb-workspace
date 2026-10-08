@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabaseClient'
+import { showToast } from './toast'
 
 // Tags (time-entry categories) with an icon each. The seven built-in ones are fixed; people can add
 // their own with a name, an icon and a colour — stored in the browser like the other data/*.ts stores.
@@ -39,19 +41,44 @@ function load(): CustomTag[] {
 let custom: CustomTag[] = load()
 let listeners: Array<() => void> = []
 
-export function createTag(name: string, icon: TagIconKey, color: string): { ok: true; name: string } | { ok: false; error: string } {
-  const clean = name.trim()
-  if (clean.length < 2) return { ok: false, error: 'Give the tag a name' }
-  if (clean.length > 28) return { ok: false, error: 'Keep it under 28 characters' }
-  const exists = [...BUILTIN_TAGS.map((t) => t.name), ...custom.map((t) => t.name)].some((n) => n.toLowerCase() === clean.toLowerCase())
-  if (exists) return { ok: false, error: 'A tag with that name already exists' }
-  custom = [...custom, { name: clean, icon, color }]
+interface CustomTagRow {
+  name: string
+  icon: TagIconKey
+  color: string
+}
+
+function setCustom(next: CustomTag[]) {
+  custom = next
   try {
     localStorage.setItem(KEY, JSON.stringify(custom))
   } catch {
     // ignore
   }
   listeners.forEach((l) => l())
+}
+
+async function hydrateFromSupabase() {
+  const { data, error } = await supabase.from('custom_tags').select('*')
+  if (error || !data) return
+  setCustom(data as CustomTagRow[])
+}
+
+hydrateFromSupabase()
+
+export function createTag(name: string, icon: TagIconKey, color: string): { ok: true; name: string } | { ok: false; error: string } {
+  const clean = name.trim()
+  if (clean.length < 2) return { ok: false, error: 'Give the tag a name' }
+  if (clean.length > 28) return { ok: false, error: 'Keep it under 28 characters' }
+  const exists = [...BUILTIN_TAGS.map((t) => t.name), ...custom.map((t) => t.name)].some((n) => n.toLowerCase() === clean.toLowerCase())
+  if (exists) return { ok: false, error: 'A tag with that name already exists' }
+  const tag: CustomTag = { name: clean, icon, color }
+  setCustom([...custom, tag])
+  supabase
+    .from('custom_tags')
+    .upsert(tag)
+    .then(({ error: upsertError }) => {
+      if (upsertError) showToast('Could not sync tag to the server', 'danger')
+    })
   return { ok: true, name: clean }
 }
 

@@ -43,6 +43,8 @@ export interface ProjectStats {
   timelinePct: number
   lastActivity: string | null
   recent: TimeEntry[]
+  // Every entry on the project, newest first — the activity feed groups and pages through these.
+  activity: TimeEntry[]
   health: ProjectHealth
   healthLabel: string
 }
@@ -131,6 +133,7 @@ export function computeProjectStats(project: Project, allEntries: TimeEntry[], a
   const daysLeft = daysBetween(today, project.ends)
   const timelinePct = Math.round((elapsedDays / totalDays) * 100)
 
+  const activity = [...entries].sort((a, b) => (b.date + String(b.startMinutes ?? 0).padStart(5, '0')).localeCompare(a.date + String(a.startMinutes ?? 0).padStart(5, '0')))
   const recent = [...entries].sort((a, b) => (b.date + String(b.startMinutes ?? 0).padStart(5, '0')).localeCompare(a.date + String(a.startMinutes ?? 0).padStart(5, '0'))).slice(0, 8)
 
   const overAllocated = members.some((m) => {
@@ -174,6 +177,7 @@ export function computeProjectStats(project: Project, allEntries: TimeEntry[], a
     timelinePct,
     lastActivity,
     recent,
+    activity,
     health,
     healthLabel,
   }

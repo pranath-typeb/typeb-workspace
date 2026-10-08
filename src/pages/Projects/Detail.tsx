@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Can } from '../../components/Guard'
 import AppShell from '../../components/AppShell'
 import { NavItem, NavGroupLabel } from '../../components/NavItem'
 import { avatarContent } from '../../components/Avatar'
@@ -69,8 +70,8 @@ export default function ProjectDetail() {
         <>
           <NavGroupLabel label="General" />
           <NavItem to="/projects" icon={<ProjectsIcon color="var(--color-text-inverse)" />} label="Projects" active />
-          <NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" />
-          <NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" />
+          <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" /></Can>
+          <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" /></Can>
         </>
       }
     >
@@ -85,7 +86,7 @@ export default function ProjectDetail() {
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <Breadcrumb items={[{ label: 'Projects', to: '/projects' }, { label: project.name }]} />
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Can cap="projects.create"><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn-outline" style={{ height: 36 }} onClick={() => setEditing(true)}>
                 <EditIcon color="var(--color-text-primary)" /> Edit Project
               </button>
@@ -98,7 +99,7 @@ export default function ProjectDetail() {
               >
                 <TrashIcon color="var(--danger-fg)" /> Delete
               </button>
-            </div>
+            </div></Can>
           </div>
 
           <div className="card pp-hero">
@@ -156,7 +157,7 @@ export default function ProjectDetail() {
               <div className="pp-col">
                 <WeeklyChart weekly={stats.weekly} prevWeekMinutes={stats.prevWeekMinutes} weekMinutes={stats.weekMinutes} />
                 <TeamPanel members={stats.members} contributors={stats.contributors} today={today} onCommit={(pid) => setCommitFor(pid)} onAdd={() => setCommitFor(null)} />
-                <ActivityPanel recent={stats.recent} today={today} />
+                <ActivityPanel activity={stats.activity} today={today} />
               </div>
               <div className="pp-col">
                 <HeadsUpPanel items={headsUp} />

@@ -3,6 +3,7 @@ import ProjectCard from '../../components/ProjectCard'
 import EmptyState from '../../components/EmptyState'
 import { useUrlParam, useUrlFlag } from '../../lib/useUrlState'
 import { Link } from 'react-router-dom'
+import { Can } from '../../components/Guard'
 import AppShell from '../../components/AppShell'
 import { NavItem, NavGroupLabel, NavSep } from '../../components/NavItem'
 import { BuildingIcon, PlusIcon, ProjectsIcon, StaffingIcon, PresentationIcon } from '../../components/icons'
@@ -67,8 +68,8 @@ export default function ProjectsList() {
         <>
           <NavGroupLabel label="General" />
           <NavItem to="/projects" icon={<ProjectsIcon color="var(--color-text-inverse)" />} label="Projects" active />
-          <NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" />
-          <NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" />
+          <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" /></Can>
+          <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon />} label="Clients" /></Can>
         </>
       }
     >
@@ -119,7 +120,7 @@ export default function ProjectsList() {
         ]}
         toggles={[{ key: 'mine', label: 'Only mine', value: onlyMine, onChange: setOnlyMine }]}
         count={`${filtered.length} ${filtered.length === 1 ? 'project' : 'projects'}`}
-        trailing={<button className="btn-dark" onClick={() => setModalOpen(true)}>Create Project</button>}
+        trailing={<Can cap="projects.create"><button className="btn-dark" onClick={() => setModalOpen(true)}>Create Project</button></Can>}
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>

@@ -1,3 +1,4 @@
+import RoleSwitcher from './RoleSwitcher'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -256,6 +257,9 @@ export default function MobileNav({ apps, pinnedKeys, activeKey, notifications, 
                 </button>
               ))}
             </div>
+
+            <div className="mn-section-title">Viewing as</div>
+            <RoleSwitcher variant="menu" />
 
             <button className="mn-row mn-signout" onClick={() => navigate('/login')}>
               <LogOutIcon size={18} color="currentColor" />

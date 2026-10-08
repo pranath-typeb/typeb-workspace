@@ -7,6 +7,12 @@ export interface SearchableSelectOption {
   value: string
   label: string
   icon?: ReactNode
+  // Second line under the label (e.g. a date range).
+  sub?: string
+  // Shown at the right edge (e.g. a headcount badge).
+  meta?: ReactNode
+  // Options with the same `group` sit under one heading (when not searching). Keep them contiguous.
+  group?: string
 }
 
 // Lists at or below this size skip the search box — typing to filter 3 items is noise.
@@ -264,7 +270,11 @@ export default function SearchableSelect({
       onMouseEnter={() => setHighlight(i)}
     >
       {opt.icon && <span className="ss-option-icon">{opt.icon}</span>}
-      <span className="ss-option-label">{opt.label}</span>
+      <span className="ss-option-label">
+        {opt.label}
+        {opt.sub && <span className="ss-option-sub">{opt.sub}</span>}
+      </span>
+      {opt.meta && <span className="ss-option-meta">{opt.meta}</span>}
       {opt.value === value && <CheckIcon size={14} color="var(--color-text-primary)" />}
     </div>
   )
@@ -282,7 +292,12 @@ export default function SearchableSelect({
           {sections.rest.map((o, i) => renderOption(o, sections.neutral.length + sections.recents.length + i))}
         </>
       ) : (
-        flat.map((o, i) => renderOption(o, i))
+        flat.map((o, i) => (
+          <Fragment key={o.value}>
+            {!query.trim() && o.group && o.group !== flat[i - 1]?.group && <div className="ss-group" role="presentation">{o.group}</div>}
+            {renderOption(o, i)}
+          </Fragment>
+        ))
       )}
     </div>
   )

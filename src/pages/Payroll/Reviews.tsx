@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Segmented from '../../components/Segmented'
 import { Link, useNavigate } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import PayrollSidebar from '../../components/PayrollSidebar'
@@ -102,14 +103,15 @@ export default function Reviews() {
     <AppShell appIcon={<WalletIcon size={16} color="var(--color-text-secondary)" />} appLabel="Payroll" appHref="/payroll" sidebar={<PayrollSidebar active="reviews" />}>
       <div className="page-title">Payroll Reviews</div>
 
-      <div className="pr-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'submitted'} className={tab === 'submitted' ? 'on' : ''} onClick={() => { setTab('submitted'); setStageParam('All') }}>
-          Submitted <span className="mono">{submittedRows.length}</span>
-        </button>
-        <button role="tab" aria-selected={tab === 'not-submitted'} className={tab === 'not-submitted' ? 'on' : ''} onClick={() => { setTab('not-submitted'); setStageParam('All') }}>
-          Not submitted <span className="mono">{notSubmittedRows.length}</span>
-        </button>
-      </div>
+      <Segmented
+        ariaLabel="Review list"
+        value={tab}
+        options={[
+          { value: 'submitted', label: 'Submitted', count: submittedRows.length },
+          { value: 'not-submitted', label: 'Not submitted', count: notSubmittedRows.length },
+        ]}
+        onChange={(v) => { setTab(v as 'submitted' | 'not-submitted'); setStageParam('All') }}
+      />
       <div className="pr-dash-sub" style={{ marginTop: -4 }}>
         {tab === 'submitted'
           ? 'Employees who sent their payroll in. Review the ones marked “Under review” and approve or request changes.'

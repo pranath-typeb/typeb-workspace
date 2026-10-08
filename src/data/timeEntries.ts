@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CURRENT_USER_ID, personById } from './people'
+import { CURRENT_USER_ID, OWNER_ID, personById } from './people'
 import { projectById } from './projects'
 import { showToast } from './toast'
 import { customTagColor } from './tags'
@@ -166,13 +166,13 @@ const sixWeeksAgoStart = addDays(thisWeekStart, -42)
 const sevenWeeksAgoStart = addDays(thisWeekStart, -49)
 
 const seedEntries: TimeEntry[] = [
-  { id: 'te1', personId: CURRENT_USER_ID, date: addDays(thisWeekStart, 0), description: 'Daily standup', projectId: 'atlas-launch', category: 'Meetings & Calls', minutes: 30, startMinutes: 9 * 60 },
-  { id: 'te2', personId: CURRENT_USER_ID, date: addDays(thisWeekStart, 0), description: 'Roadmap planning', projectId: 'echo-integration', category: 'Meetings & Calls', minutes: 60, startMinutes: 10 * 60 },
-  { id: 'te3', personId: CURRENT_USER_ID, date: addDays(thisWeekStart, 1), description: 'Investor update deck', projectId: null, category: 'Admin', minutes: 90, startMinutes: 9 * 60 + 30 },
-  { id: 'te4', personId: CURRENT_USER_ID, date: addDays(thisWeekStart, 1), description: 'Client feedback walkthrough', projectId: 'falcon-launch', category: 'Meetings & Calls', minutes: 45, startMinutes: 13 * 60 },
-  { id: 'te5', personId: CURRENT_USER_ID, date: addDays(thisWeekStart, 2), description: 'Hiring pipeline review', projectId: null, category: 'Admin', minutes: 60, startMinutes: 11 * 60 },
-  { id: 'te6', personId: CURRENT_USER_ID, date: addDays(lastWeekStart, 0), description: 'Board prep', projectId: null, category: 'Admin', minutes: 120, startMinutes: 9 * 60 },
-  { id: 'te7', personId: CURRENT_USER_ID, date: addDays(lastWeekStart, 2), description: 'Vantage CRM kickoff', projectId: 'vantage-crm', category: 'Meetings & Calls', minutes: 60, startMinutes: 14 * 60 },
+  { id: 'te1', personId: OWNER_ID, date: addDays(thisWeekStart, 0), description: 'Daily standup', projectId: 'atlas-launch', category: 'Meetings & Calls', minutes: 30, startMinutes: 9 * 60 },
+  { id: 'te2', personId: OWNER_ID, date: addDays(thisWeekStart, 0), description: 'Roadmap planning', projectId: 'echo-integration', category: 'Meetings & Calls', minutes: 60, startMinutes: 10 * 60 },
+  { id: 'te3', personId: OWNER_ID, date: addDays(thisWeekStart, 1), description: 'Investor update deck', projectId: null, category: 'Admin', minutes: 90, startMinutes: 9 * 60 + 30 },
+  { id: 'te4', personId: OWNER_ID, date: addDays(thisWeekStart, 1), description: 'Client feedback walkthrough', projectId: 'falcon-launch', category: 'Meetings & Calls', minutes: 45, startMinutes: 13 * 60 },
+  { id: 'te5', personId: OWNER_ID, date: addDays(thisWeekStart, 2), description: 'Hiring pipeline review', projectId: null, category: 'Admin', minutes: 60, startMinutes: 11 * 60 },
+  { id: 'te6', personId: OWNER_ID, date: addDays(lastWeekStart, 0), description: 'Board prep', projectId: null, category: 'Admin', minutes: 120, startMinutes: 9 * 60 },
+  { id: 'te7', personId: OWNER_ID, date: addDays(lastWeekStart, 2), description: 'Vantage CRM kickoff', projectId: 'vantage-crm', category: 'Meetings & Calls', minutes: 60, startMinutes: 14 * 60 },
   { id: 'te8', personId: 'ajith-pathmanathan', date: addDays(thisWeekStart, 0), description: 'API integration', projectId: 'atlas-launch', category: 'Development', minutes: 240, startMinutes: 9 * 60 },
   { id: 'te9', personId: 'ajith-pathmanathan', date: addDays(thisWeekStart, 1), description: 'Code review', projectId: 'atlas-launch', category: 'Code Review', minutes: 90, startMinutes: 14 * 60 },
   { id: 'te10', personId: 'hashan-wijesinghe', date: addDays(twoWeeksAgoStart, 0), description: 'Sprint planning', projectId: 'legacy-migration', category: 'Meetings & Calls', minutes: 60, startMinutes: 9 * 60 },

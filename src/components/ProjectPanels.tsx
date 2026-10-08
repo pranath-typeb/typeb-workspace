@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { avatarContent } from './Avatar'
 import { AlertCircleIcon, CalendarIcon, ClockIcon, FlagIcon, StaffingIcon } from './icons'
 import { personById } from '../data/people'
-import { categoryColor, formatMinutes, type TimeEntry } from '../data/timeEntries'
+import FilterBar from './FilterBar'
+import { categoryColor, formatMinutes, formatTimeRange, type TimeEntry } from '../data/timeEntries'
 import { fmtHours, type HeadsUp, type MemberStat, type ProjectHealth, type ProjectStats } from '../data/projectInsights'
 
 
@@ -254,33 +255,179 @@ export function HeadsUpPanel({ items }: { items: HeadsUp[] }) {
   )
 }
 
-// ---- 6. Recent activity ---------------------------------------------------------------------------
-export function ActivityPanel({ recent, today }: { recent: TimeEntry[]; today: string }) {
+// ---- 6. Recent activity --------------------------------------------------------------------------
+// Grouped by day, then by person within the day, so a busy project reads as a handful of rows per day instead
+// of one line per entry. Filter by person or category; earlier days load a few at a time.
+const DAYS_PER_PAGE = 4
+
+function dayLabel(ymd: string, today: string): { title: string; sub: string } {
+  const d = new Date(`${ymd}T00:00:00`)
+  const diff = Math.round((new Date(`${today}T00:00:00`).getTime() - d.getTime()) / 86400000)
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' })
+  if (diff === 0) return { title: 'Today', sub: `${weekday}, ${date}` }
+  if (diff === 1) return { title: 'Yesterday', sub: `${weekday}, ${date}` }
+  return { title: weekday, sub: date }
+}
+
+export function ActivityPanel({ activity, today }: { activity: TimeEntry[]; today: string }) {
+  const [who, setWho] = useState('All')
+  const [cat, setCat] = useState('All')
+  const [pages, setPages] = useState(1)
+  const [openKeys, setOpenKeys] = useState<Set<string>>(new Set())
+
+  const people = Array.from(new Set(activity.map((e) => e.personId)))
+    .map((id) => ({ value: id, label: personById(id)?.name ?? id }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const categories = Array.from(new Set(activity.map((e) => e.category))).sort().map((c) => ({ value: c, label: c }))
+
+  const filtered = activity.filter((e) => (who === 'All' || e.personId === who) && (cat === 'All' || e.category === cat))
+
+  // day → person → entries
+  const days: { date: string; entries: TimeEntry[]; byPerson: { personId: string; entries: TimeEntry[]; minutes: number }[]; minutes: number }[] = []
+  for (const e of filtered) {
+    let day = days[days.length - 1]
+    if (!day || day.date !== e.date) {
+      day = { date: e.date, entries: [], byPerson: [], minutes: 0 }
+      days.push(day)
+    }
+    day.entries.push(e)
+    day.minutes += e.minutes
+    let pr = day.byPerson.find((x) => x.personId === e.personId)
+    if (!pr) {
+      pr = { personId: e.personId, entries: [], minutes: 0 }
+      day.byPerson.push(pr)
+    }
+    pr.entries.push(e)
+    pr.minutes += e.minutes
+  }
+  days.forEach((d) => d.byPerson.sort((a, b) => b.minutes - a.minutes))
+
+  const shown = days.slice(0, pages * DAYS_PER_PAGE)
+  const peopleCount = new Set(filtered.map((e) => e.personId)).size
+
+  function toggle(key: string) {
+    setOpenKeys((s) => {
+      const n = new Set(s)
+      if (n.has(key)) n.delete(key)
+      else n.add(key)
+      return n
+    })
+  }
+
   return (
     <div className="card pp-card">
       <div className="pp-card-head">
         <div className="pp-card-title">Recent activity</div>
+        <div className="pp-card-meta">
+          {filtered.length} {filtered.length === 1 ? 'entry' : 'entries'} · {peopleCount} {peopleCount === 1 ? 'person' : 'people'}
+        </div>
       </div>
-      {recent.length === 0 ? (
+
+      {activity.length > 0 && (
+        <FilterBar
+          filters={[
+            { key: 'who', label: 'Person', value: who, defaultValue: 'All', onChange: (v) => { setWho(v); setPages(1) }, options: people },
+            { key: 'cat', label: 'Category', value: cat, defaultValue: 'All', onChange: (v) => { setCat(v); setPages(1) }, options: categories },
+          ]}
+        />
+      )}
+
+      {activity.length === 0 ? (
         <div className="pp-empty">Time logged on this project will show up here.</div>
+      ) : filtered.length === 0 ? (
+        <div className="pp-empty">No activity matches those filters.</div>
       ) : (
-        <div className="pp-activity">
-          {recent.map((e) => {
-            const person = personById(e.personId)
+        <div className="pa-feed">
+          {shown.map((day) => {
+            const label = dayLabel(day.date, today)
             return (
-              <div key={e.id} className="pp-activity-row">
-                <span className="avatar" style={{ width: 28, height: 28, fontSize: 10, flexShrink: 0 }}>{person ? avatarContent(person) : '?'}</span>
-                <span style={{ minWidth: 0, flex: 1 }}>
-                  <span className="pp-activity-text">
-                    <b>{person?.name.split(' ')[0] ?? 'Someone'}</b> logged <span className="mono">{formatMinutes(e.minutes)}</span> · {e.description || 'Untitled entry'}
+              <div key={day.date} className="pa-day">
+                <div className="pa-day-head">
+                  <span className="pa-day-title">{label.title}</span>
+                  <span className="pa-day-sub">{label.sub}</span>
+                  <span className="pa-day-line" />
+                  <span className="pa-day-total">
+                    {day.byPerson.length} {day.byPerson.length === 1 ? 'person' : 'people'} · <b className="mono">{fmtHours(day.minutes)}</b>
                   </span>
-                  <span className="pp-activity-meta">
-                    <span className="pp-swatch" style={{ background: categoryColor(e.category) }} /> {e.category} · {ago(e.date, today)}
-                  </span>
-                </span>
+                </div>
+                {day.byPerson.map((pr) => {
+                  const person = personById(pr.personId)
+                  const key = `${day.date}:${pr.personId}`
+                  const multi = pr.entries.length > 1
+                  const open = openKeys.has(key)
+                  const descs = Array.from(new Set(pr.entries.map((e) => e.description || 'Untitled entry')))
+                  const cats = Array.from(new Set(pr.entries.map((e) => e.category)))
+                  if (!multi) {
+                    const e = pr.entries[0]
+                    return (
+                      <div key={key} className="pa-person">
+                        <div className="pa-person-head single">
+                          <span className="avatar" style={{ width: 30, height: 30, fontSize: 10.5, flexShrink: 0 }}>{person ? avatarContent(person) : '?'}</span>
+                          <span className="pa-person-main">
+                            <span className="pa-person-line"><b>{person?.name ?? 'Someone'}</b></span>
+                            <span className="pa-person-desc" style={{ color: 'var(--color-text-primary)' }}>{e.description || 'Untitled entry'}</span>
+                            <span className="pa-entry-meta">
+                              <span className="pp-swatch" style={{ background: categoryColor(e.category), marginRight: 5 }} />
+                              {e.category}
+                              {e.startMinutes !== undefined ? ` · ${formatTimeRange(e.startMinutes, e.minutes)}` : ''}
+                              {e.billable === false ? ' · Non-billable' : ''}
+                            </span>
+                          </span>
+                          <span className="mono pa-person-time">{formatMinutes(e.minutes)}</span>
+                        </div>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div key={key} className={`pa-person${open ? ' open' : ''}`}>
+                      <button type="button" className="pa-person-head" aria-expanded={open} onClick={() => toggle(key)}>
+                        <span className="avatar" style={{ width: 30, height: 30, fontSize: 10.5, flexShrink: 0 }}>{person ? avatarContent(person) : '?'}</span>
+                        <span className="pa-person-main">
+                          <span className="pa-person-line">
+                            <b>{person?.name ?? 'Someone'}</b>
+                            <span className="pa-person-n">{multi ? `${pr.entries.length} entries` : ''}</span>
+                          </span>
+                          <span className="pa-person-desc">
+                            {descs[0]}
+                            {descs.length > 1 ? ` +${descs.length - 1} more` : ''}
+                          </span>
+                        </span>
+                        <span className="pa-cats" aria-hidden>
+                          {cats.slice(0, 3).map((c) => <span key={c} className="pp-swatch" style={{ background: categoryColor(c) }} />)}
+                        </span>
+                        <span className="mono pa-person-time">{fmtHours(pr.minutes)}</span>
+                        <span className="pa-chevron" aria-hidden>›</span>
+                      </button>
+                      {open && (
+                        <div className="pa-entries">
+                          {pr.entries.map((e) => (
+                            <div key={e.id} className="pa-entry">
+                              <span className="pp-swatch" style={{ background: categoryColor(e.category) }} />
+                              <span className="pa-entry-main">
+                                <span className="pa-entry-desc">{e.description || 'Untitled entry'}</span>
+                                <span className="pa-entry-meta">
+                                  {e.category}
+                                  {e.startMinutes !== undefined ? ` · ${formatTimeRange(e.startMinutes, e.minutes)}` : ''}
+                                  {e.billable === false ? ' · Non-billable' : ''}
+                                </span>
+                              </span>
+                              <span className="mono pa-entry-dur">{formatMinutes(e.minutes)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             )
           })}
+          {days.length > shown.length && (
+            <button type="button" className="pp-more" onClick={() => setPages((p) => p + 1)}>
+              Show earlier days · {days.length - shown.length} more with activity
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Can } from '../../components/Guard'
 import AppShell from '../../components/AppShell'
 import { NavItem, NavGroupLabel } from '../../components/NavItem'
 import { BuildingIcon, ProjectsIcon, StaffingIcon, PresentationIcon } from '../../components/icons'
@@ -43,8 +44,8 @@ export default function ClientDetail() {
           <>
             <NavGroupLabel label="General" />
             <NavItem to="/projects" icon={<ProjectsIcon />} label="Projects" />
-            <NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" />
-            <NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active />
+            <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" /></Can>
+            <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active /></Can>
           </>
         }
       >
@@ -66,8 +67,8 @@ export default function ClientDetail() {
         <>
           <NavGroupLabel label="General" />
           <NavItem to="/projects" icon={<ProjectsIcon />} label="Projects" />
-          <NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" />
-          <NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active />
+          <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" /></Can>
+          <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active /></Can>
         </>
       }
     >

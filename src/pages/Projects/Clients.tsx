@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import Segmented from '../../components/Segmented'
 import { useTimeEntries, todayLocal } from '../../data/timeEntries'
 import { computeClientStats, fmtHours } from '../../data/projectInsights'
 import EmptyState from '../../components/EmptyState'
 import { useUrlParam } from '../../lib/useUrlState'
 import FilterBar from '../../components/FilterBar'
 import { Link } from 'react-router-dom'
+import { Can } from '../../components/Guard'
 import AppShell from '../../components/AppShell'
 import { NavItem, NavGroupLabel } from '../../components/NavItem'
 import { BuildingIcon, ProjectsIcon, StaffingIcon, PresentationIcon } from '../../components/icons'
@@ -55,8 +57,8 @@ export default function Clients() {
         <>
           <NavGroupLabel label="General" />
           <NavItem to="/projects" icon={<ProjectsIcon />} label="Projects" />
-          <NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" />
-          <NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active />
+          <Can cap="projects.staffing"><NavItem to="/projects/staffing" icon={<StaffingIcon />} label="Staffing" /></Can>
+          <Can cap="clients.manage"><NavItem to="/projects/clients" icon={<BuildingIcon color="var(--color-text-inverse)" />} label="Clients" active /></Can>
         </>
       }
     >
@@ -64,30 +66,12 @@ export default function Clients() {
 
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <FilterBar search={{ value: query, onChange: setQuery, placeholder: 'Search clients' }} />
-        <div className="scroll-x" style={{ display: 'flex', background: 'var(--color-background-muted)', borderRadius: 10, padding: 2 }}>
-          {(Object.keys(counts) as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                padding: '6px 12px',
-                fontSize: 13,
-                fontWeight: 600,
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                background: tab === t ? 'var(--color-background-inverse)' : 'transparent',
-                color: tab === t ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)',
-              }}
-            >
-              {t}
-              <span className="mono" style={{ background: tab === t ? 'rgba(127,127,127,0.25)' : 'var(--color-border-default)', color: tab === t ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)', borderRadius: 9999, fontSize: 11, padding: '1px 7px' }}>
-                {counts[t]}
-              </span>
-            </button>
-          ))}
-        </div>
+        <Segmented
+          ariaLabel="Clients"
+          value={tab}
+          options={(Object.keys(counts) as Tab[]).map((t) => ({ value: t, label: t, count: counts[t] }))}
+          onChange={(v) => setTab(v as Tab)}
+        />
       </div>
 
       <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{filtered.length} clients</div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Segmented from '../../components/Segmented'
 import AppShell from '../../components/AppShell'
 import TimeSidebar from '../../components/TimeSidebar'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -483,26 +484,10 @@ export default function TimeCalendar() {
           <button className="btn-outline" onClick={goToday}>{view === 'Week' ? 'This week' : view === 'Month' ? 'This month' : 'Today'}</button>
           <span style={{ fontSize: 14, fontWeight: 600 }}>{formatRangeLabel(view, days, anchor)}</span>
         </div>
-        <div className="cal-toolbar-right" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="cal-viewtoggle" style={{ display: 'flex', border: '1px solid var(--color-border-subtle)', borderRadius: 8, overflow: 'hidden' }}>
-            {VIEW_MODES.map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                style={{
-                  padding: '7px 14px',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  background: view === v ? 'var(--color-background-inverse)' : 'var(--color-background-page)',
-                  color: view === v ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)',
-                }}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          <button className="btn-outline" onClick={() => showToast('No external calendar connected in this build', 'info')}>
-            <RefreshIcon color="var(--color-text-primary)" /> Refresh calendar
+        <div className="cal-toolbar-right toolbar">
+          <Segmented ariaLabel="Calendar view" phone="fill" value={view} options={VIEW_MODES.map((v) => ({ value: v, label: v }))} onChange={(v) => setView(v as typeof view)} />
+          <button className="btn-outline btn-icon-phone" aria-label="Refresh calendar" title="Refresh calendar" onClick={() => showToast('No external calendar connected in this build', 'info')}>
+            <RefreshIcon color="var(--color-text-primary)" /> <span className="btn-label">Refresh calendar</span>
           </button>
         </div>
       </div>

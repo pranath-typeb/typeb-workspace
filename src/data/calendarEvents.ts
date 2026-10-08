@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import { showToast } from './toast'
 
 export type EventCategory = 'Birthday' | 'Public Holiday' | 'Main Event' | 'Employee Leave'
 
@@ -51,11 +52,20 @@ export const staticEvents: CalendarEvent[] = [
   { id: 'ce12', date: '2026-11-01', title: 'All Saints Day', category: 'Public Holiday', detail: '🇫🇷 France' },
   { id: 'ce13', date: '2026-09-22', title: "Isabela Costa's birthday", category: 'Birthday' },
   { id: 'ce14', date: '2026-10-15', title: 'All-Hands: Q4 Kickoff', category: 'Main Event', detail: 'Company update · 4:00 PM' },
+  { id: 'ce15', date: '2026-11-11', title: 'Veterans Day', category: 'Public Holiday', detail: '🇺🇸 USA' },
+  { id: 'ce16', date: '2026-11-26', title: 'Thanksgiving', category: 'Public Holiday', detail: '🇺🇸 USA' },
+  { id: 'ce17', date: '2026-12-25', title: 'Christmas Day', category: 'Public Holiday', detail: '🌍 Global' },
+  { id: 'ce18', date: '2026-12-31', title: 'Year-End All-Hands', category: 'Main Event', detail: 'Wrap-up · 3:00 PM' },
+  { id: 'ce19', date: '2027-01-01', title: "New Year's Day", category: 'Public Holiday', detail: '🌍 Global' },
+  { id: 'ce20', date: '2027-01-26', title: 'Republic Day', category: 'Public Holiday', detail: '🇮🇳 India' },
+  { id: 'ce21', date: '2026-10-21', title: "Nadia Rahman's birthday", category: 'Birthday' },
+  { id: 'ce22', date: '2026-10-29', title: "Kwame Mensah's birthday", category: 'Birthday' },
+  { id: 'ce23', date: '2026-11-05', title: "Marcus Chen's birthday", category: 'Birthday' },
+  { id: 'ce24', date: '2026-11-18', title: "Yuki Tanaka's work anniversary", category: 'Main Event', detail: '3 years at Type B' },
+  { id: 'ce25', date: '2026-12-02', title: "Grace Kim's birthday", category: 'Birthday' },
+  { id: 'ce26', date: '2026-12-14', title: "Felix Huber's work anniversary", category: 'Main Event', detail: '2 years at Type B' },
 ]
 
-// Read-only Supabase mirror, same pattern as employment_history — no add/edit/delete
-// UI writes calendar events today, so staticEvents above stays as the fallback if the
-// table is ever unreachable, instead of the only source of truth.
 interface CalendarEventRow {
   id: string
   date: string
@@ -71,6 +81,16 @@ function calendarEventFromRow(row: CalendarEventRow): CalendarEvent {
     title: row.title,
     category: row.category,
     detail: row.detail ?? undefined,
+  }
+}
+
+function calendarEventToRow(e: CalendarEvent): CalendarEventRow {
+  return {
+    id: e.id,
+    date: e.date,
+    title: e.title,
+    category: e.category,
+    detail: e.detail ?? null,
   }
 }
 
@@ -99,4 +119,27 @@ export function useCalendarEvents(): CalendarEvent[] {
     }
   }, [])
   return value
+}
+
+export function addCalendarEvent(input: Omit<CalendarEvent, 'id'>) {
+  const event: CalendarEvent = { ...input, id: `ce${Date.now()}` }
+  setEvents([...events, event])
+  supabase
+    .from('calendar_events')
+    .upsert(calendarEventToRow(event))
+    .then(({ error }) => {
+      if (error) showToast('Could not sync calendar event to the server', 'danger')
+    })
+  return event
+}
+
+export function deleteCalendarEvent(id: string) {
+  setEvents(events.filter((e) => e.id !== id))
+  supabase
+    .from('calendar_events')
+    .delete()
+    .eq('id', id)
+    .then(({ error }) => {
+      if (error) showToast('Could not sync deletion to the server', 'danger')
+    })
 }

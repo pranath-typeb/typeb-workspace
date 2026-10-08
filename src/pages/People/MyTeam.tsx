@@ -82,7 +82,7 @@ export default function MyTeam() {
           {directReports.length > 0 ? (
             <div className="card">
               <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 14 }}>Direct reports ({directReports.length})</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 170px), 1fr))', gap: 16 }}>
                 {directReports.map((r) => (
                   <Link key={r.id} to={`/people/${r.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div className="avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{avatarContent(r)}</div>
@@ -123,7 +123,7 @@ export default function MyTeam() {
                   {teammates.length === 0 ? (
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>No other teammates on this project.</div>
                   ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 170px), 1fr))', gap: 16 }}>
                       {teammates.map((t) => (
                         <Link key={t.id} to={`/people/${t.id}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div className="avatar" style={{ width: 32, height: 32, fontSize: 11 }}>{avatarContent(t)}</div>
