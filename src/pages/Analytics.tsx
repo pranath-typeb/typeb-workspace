@@ -168,7 +168,7 @@ export default function Analytics() {
               </div>
             </div>
             <div className="an2-controls">
-              <SearchableSelect className="an2-dept-select" value={dept} onChange={setDept} ariaLabel="Department" options={[{ value: 'All', label: 'All departments' }, ...departments.map((d) => ({ value: d, label: d }))]} />
+              <div className="an2-dept-select"><SearchableSelect value={dept} onChange={setDept} ariaLabel="Department" options={[{ value: 'All', label: 'All departments' }, ...departments.map((d) => ({ value: d, label: d }))]} /></div>
               <Segmented ariaLabel="Range" phone="fill" value={range} onChange={setRange} options={[{ value: '4', label: '4w' }, { value: '8', label: '8w' }, { value: '12', label: '12w' }]} />
             </div>
           </div>

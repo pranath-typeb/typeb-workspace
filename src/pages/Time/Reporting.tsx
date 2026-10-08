@@ -7,7 +7,7 @@ import DatePicker from '../../components/DatePicker'
 import { Link } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import TimeSidebar from '../../components/TimeSidebar'
-import { ClockIcon, DownloadIcon } from '../../components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, DownloadIcon } from '../../components/icons'
 import { avatarContent } from '../../components/Avatar'
 import { CURRENT_USER_ID, usePeople } from '../../data/people'
 import { useProjects } from '../../data/projects'
@@ -23,6 +23,8 @@ import {
   minutesForPersonWeek,
   NO_PROJECT_COLOR,
   projectLabel,
+  submissionFor,
+  useSubmissions,
   todayLocal,
   updateEntry,
   useTimeEntries,
@@ -30,6 +32,8 @@ import {
   WEEKLY_TARGET_MINUTES,
 } from '../../data/timeEntries'
 import { Select } from '../../components/SearchableSelect'
+import FilterBar from '../../components/FilterBar'
+import { useUrlParam } from '../../lib/useUrlState'
 
 type View = 'mine' | 'team'
 
@@ -49,6 +53,13 @@ export default function Reporting() {
   const projects = useProjects()
   const assignments = useAssignments()
   const [view, setView] = useState<View>('mine')
+  const submissions = useSubmissions()
+  // Who the report covers, and which slice of their time: people, department, project, and whether
+  // to count every logged hour or only hours in weeks that have been approved.
+  const [who, setWho] = useUrlParam<'me' | 'team'>('who', 'me')
+  const [dept, setDept] = useUrlParam('dept', 'All')
+  const [proj, setProj] = useUrlParam('project', 'All')
+  const [basis, setBasis] = useUrlParam<'logged' | 'approved'>('basis', 'logged')
   const myAllocatedMinutes = committedHoursFor(assignments, CURRENT_USER_ID, 1) * 60
   const myWeeklyTarget = myAllocatedMinutes > 0 ? myAllocatedMinutes : WEEKLY_TARGET_MINUTES
 
@@ -74,7 +85,33 @@ export default function Reporting() {
     return Array.from({ length: 8 }, (_, i) => addDays(current, -7 * i))
   }, [])
 
+  const departments = useMemo(() => Array.from(new Set(people.map((p) => p.department ?? 'No department'))).sort(), [people])
+  const viewPeople = useMemo(() => (who === 'me' || !canTeam ? people.filter((p) => p.id === CURRENT_USER_ID) : people.filter((p) => dept === 'All' || (p.department ?? 'No department') === dept)), [who, canTeam, people, dept])
+  const viewIds = useMemo(() => viewPeople.map((p) => p.id), [viewPeople])
   const myEntries = useMemo(() => entriesInRange(allEntries, rangeStart, rangeEnd, CURRENT_USER_ID), [allEntries, rangeStart, rangeEnd])
+
+  // Everything the report reads from: the chosen people, project and approval basis (range applied inside).
+  const universe = useMemo(() => {
+    const ids = new Set(viewIds)
+    return allEntries.filter((e) => {
+      if (!ids.has(e.personId)) return false
+      if (proj === 'none' ? e.projectId : proj !== 'All' && e.projectId !== proj) return false
+      if (basis === 'approved' && submissionFor(e.personId, weekStartFor(e.date))?.status !== 'Approved') return false
+      return true
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allEntries, viewIds, proj, basis, submissions])
+  const viewTarget = useMemo(() => viewPeople.reduce((sum, p) => { const a = committedHoursFor(assignments, p.id, 1) * 60; return sum + (a > 0 ? a : WEEKLY_TARGET_MINUTES) }, 0), [viewPeople, assignments])
+
+  // Step the window back or forward by its own length (a week for "This week", a month for "Last 30 days").
+  function stepRange(dir: -1 | 1) {
+    const a = new Date(rangeStart + 'T00:00:00')
+    const b = new Date(rangeEnd + 'T00:00:00')
+    const span = Math.round((b.getTime() - a.getTime()) / 86400000) + 1
+    setCustomRange(true)
+    setRangeStart(addDays(rangeStart, dir * span))
+    setRangeEnd(addDays(rangeEnd, dir * span))
+  }
 
   const byProject = useMemo(() => {
     const map = new Map<string, number>()
@@ -140,7 +177,7 @@ export default function Reporting() {
   }
 
   function exportMine() {
-    exportEntriesToCSV(myEntries, `timesheet-${CURRENT_USER_ID}-${rangeStart}-to-${rangeEnd}.csv`)
+    exportEntriesToCSV(entriesInRange(universe, rangeStart, rangeEnd), `timesheet-${who === 'me' ? CURRENT_USER_ID : 'team'}-${rangeStart}-to-${rangeEnd}.csv`)
   }
 
   function exportTeam() {
@@ -157,12 +194,15 @@ export default function Reporting() {
             {view === 'mine' ? 'Your own logged time, broken down by week, project and category.' : 'How the team is tracking against their own staffed allocations for a given week.'}
           </div>
         </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {(view === 'mine' || !canTeam) && <Segmented ariaLabel="Count" phone="fill" value={basis} onChange={(v) => setBasis(v as 'logged' | 'approved')} options={[{ value: 'logged', label: 'Logged' }, { value: 'approved', label: 'Approved' }]} />}
         {canTeam && <Segmented
           ariaLabel="Report view"
           value={view}
           options={[{ value: 'mine', label: 'My Reporting' }, { value: 'team', label: 'Team' }]}
           onChange={(v) => setView(v as View)}
         />}
+        </div>
       </div>
 
       {view === 'mine' || !canTeam ? (
@@ -183,6 +223,10 @@ export default function Reporting() {
                 }
               }}
             />
+            <span style={{ display: 'inline-flex', gap: 4 }}>
+              <button className="btn-outline btn-icon-phone" style={{ padding: '0 8px' }} onClick={() => stepRange(-1)} aria-label="Previous period" title="Previous period"><ChevronLeftIcon size={14} color="var(--color-text-primary)" /></button>
+              <button className="btn-outline btn-icon-phone" style={{ padding: '0 8px' }} onClick={() => stepRange(1)} aria-label="Next period" title="Next period"><ChevronRightIcon size={14} color="var(--color-text-primary)" /></button>
+            </span>
             {activePreset === 'custom' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <DatePicker value={rangeStart} onChange={setRangeStart} ariaLabel="From" style={{ width: 150 }} />
@@ -196,13 +240,24 @@ export default function Reporting() {
             </button>
           </div>
 
+          <FilterBar
+            filters={[
+              ...(canTeam ? [{ key: 'who', label: 'People', required: true, options: [{ value: 'me', label: 'Just me' }, { value: 'team', label: scope ? 'My team' : 'Everyone' }], value: who, defaultValue: 'me', onChange: (v: string) => setWho(v as 'me' | 'team') }] : []),
+              ...(canTeam && who === 'team' ? [{ key: 'dept', label: 'Department', options: [{ value: 'All', label: 'All departments' }, ...departments.map((d) => ({ value: d, label: d }))], value: dept, defaultValue: 'All', onChange: setDept }] : []),
+              { key: 'project', label: 'Project', options: [{ value: 'All', label: 'All projects' }, { value: 'none', label: 'No project' }, ...projects.map((p) => ({ value: p.id, label: p.name }))], value: proj, defaultValue: 'All', onChange: setProj },
+            ]}
+            count={`${viewPeople.length} ${viewPeople.length === 1 ? 'person' : 'people'}`}
+          />
+
           <MyReporting
-            allEntries={allEntries}
-            personId={CURRENT_USER_ID}
+            allEntries={universe}
+            personIds={viewIds}
             rangeStart={rangeStart}
             rangeEnd={rangeEnd}
-            weeklyTarget={myWeeklyTarget}
+            weeklyTarget={viewTarget || myWeeklyTarget}
             onAssign={() => setAssignOpen(true)}
+            canAssign={who === 'me' || !canTeam}
+            who={who === 'me' || !canTeam ? 'one' : 'many'}
           />
         </>
       ) : (
