@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import DatePicker from './DatePicker'
 import { addLetterRequest, LETTER_TYPES, type LetterType } from '../data/letters'
 import { usePayrollPeriods } from '../data/payroll'
 import { showToast } from '../data/toast'
+import { personById } from '../data/people'
 import { CloseIcon } from './icons'
 import { Select } from './SearchableSelect'
 
@@ -12,16 +14,25 @@ interface RequestLetterModalProps {
   defaultType?: LetterType
 }
 
+const PURPOSES = ['Bank Loan', 'Visa Application', 'Apartment Lease', 'Embassy / Consulate', 'Mortgage', 'Other']
+
 export default function RequestLetterModal({ onClose, requestedBy, defaultType = 'Service Letter' }: RequestLetterModalProps) {
   const navigate = useNavigate()
   const periods = usePayrollPeriods()
+  const me = personById(requestedBy)
   const [type, setType] = useState<LetterType>(defaultType)
-  const [addressedTo, setAddressedTo] = useState('')
-  const [purpose, setPurpose] = useState('')
+  const [purposeChoice, setPurposeChoice] = useState('')
+  const [otherPurpose, setOtherPurpose] = useState('')
+  const [addressedTo, setAddressedTo] = useState(me?.name ?? '')
+  const [includeSalary, setIncludeSalary] = useState(false)
+  const [includeContract, setIncludeContract] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [idNumber, setIdNumber] = useState('')
+  const [requiredBy, setRequiredBy] = useState('')
 
   const isPayslip = type === 'Pay-slip Letter'
-  const needsAddressee = type === 'Visa Officer Letter'
-  const canSubmit = isPayslip || (purpose.trim().length > 0 && (!needsAddressee || addressedTo.trim().length > 0))
+  const purpose = purposeChoice === 'Other' ? otherPurpose.trim() : purposeChoice
+  const canSubmit = isPayslip || (purpose.length > 0 && addressedTo.trim().length > 0 && idNumber.trim().length > 0 && requiredBy.length > 0)
 
   function submit() {
     if (!canSubmit) return
@@ -36,21 +47,33 @@ export default function RequestLetterModal({ onClose, requestedBy, defaultType =
       return
     }
 
-    const request = addLetterRequest({
+    addLetterRequest({
       type,
       requestedBy,
-      purpose: purpose.trim(),
-      addressedTo: needsAddressee ? addressedTo.trim() : undefined,
+      purpose,
+      addressedTo: addressedTo.trim(),
+      includeSalary,
+      includeContract,
+      notes: notes.trim() || undefined,
+      idNumber: idNumber.trim(),
+      requiredBy,
     })
+    showToast('Request submitted — People Operations will review it', 'success')
     onClose()
-    navigate(`/hr/letters/${request.id}`)
   }
+
+  const toggle = (label: string, on: boolean, set: (v: boolean) => void) => (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} />
+      {label}
+    </label>
+  )
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>Request a letter</div>
+          <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>New request</div>
           <button onClick={onClose} aria-label="Close" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CloseIcon color="var(--color-text-secondary)" />
           </button>
@@ -69,23 +92,51 @@ export default function RequestLetterModal({ onClose, requestedBy, defaultType =
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>This opens your most recent payslip, ready to download as a PDF.</div>
         ) : (
           <>
-            {needsAddressee && (
-              <div>
-                <div className="field-label">Addressed to</div>
-                <input className="input" placeholder="e.g. Embassy of Canada, Visa Officer" value={addressedTo} onChange={(e) => setAddressedTo(e.target.value)} />
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 200px' }}>
+                <div className="field-label">Purpose</div>
+                <Select className="input" value={purposeChoice} onChange={(e) => setPurposeChoice(e.target.value)}>
+                  <option value="">Select a purpose</option>
+                  {PURPOSES.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </Select>
               </div>
+              <div style={{ flex: '1 1 200px' }}>
+                <div className="field-label">Addressed to</div>
+                <input className="input" placeholder="Name or organisation" value={addressedTo} onChange={(e) => setAddressedTo(e.target.value)} />
+              </div>
+            </div>
+            {purposeChoice === 'Other' && (
+              <input className="input" placeholder="Describe the purpose" value={otherPurpose} onChange={(e) => setOtherPurpose(e.target.value)} />
             )}
 
+            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+              {toggle('Include salary details', includeSalary, setIncludeSalary)}
+              {toggle('Include contract type', includeContract, setIncludeContract)}
+            </div>
+
             <div>
-              <div className="field-label">Purpose</div>
-              <input className="input" placeholder="e.g. Bank loan application" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+              <div className="field-label">Additional notes (optional)</div>
+              <textarea className="input" rows={2} style={{ resize: 'vertical' }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Should be on official letterhead" />
+            </div>
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 200px' }}>
+                <div className="field-label">NIC / Passport no.</div>
+                <input className="input" value={idNumber} onChange={(e) => setIdNumber(e.target.value)} />
+              </div>
+              <div style={{ flex: '1 1 200px' }}>
+                <div className="field-label">Required by</div>
+                <DatePicker value={requiredBy} onChange={setRequiredBy} />
+              </div>
             </div>
           </>
         )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 4 }}>
           <button className="btn-outline" onClick={onClose}>Cancel</button>
-          <button className="btn-dark" disabled={!canSubmit} onClick={submit}>{isPayslip ? 'Open payslip' : 'Generate letter'}</button>
+          <button className="btn-dark" disabled={!canSubmit} onClick={submit}>{isPayslip ? 'Open payslip' : 'Submit request'}</button>
         </div>
       </div>
     </div>

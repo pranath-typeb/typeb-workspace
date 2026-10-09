@@ -15,6 +15,14 @@ export interface LetterRequest {
   addressedTo?: string // e.g. embassy/consulate name, for Visa Officer Letter
   purpose?: string
   status: LetterStatus
+  includeSalary?: boolean
+  includeContract?: boolean
+  notes?: string
+  idNumber?: string // NIC / passport
+  requiredBy?: string // YYYY-MM-DD
+  rejectReason?: string
+  extraSignatories?: string[] // personIds asked to co-sign
+  draftTemplate?: LetterType // set when HR saves a review as a draft
 }
 
 const STORAGE_KEY = 'typeb-hr.letter-requests.v1'
@@ -67,6 +75,14 @@ interface LetterRequestRow {
   addressed_to: string | null
   purpose: string | null
   status: LetterStatus
+  include_salary?: boolean | null
+  include_contract?: boolean | null
+  notes?: string | null
+  id_number?: string | null
+  required_by?: string | null
+  reject_reason?: string | null
+  extra_signatories?: string[] | null
+  draft_template?: LetterType | null
 }
 
 function letterRequestFromRow(row: LetterRequestRow): LetterRequest {
@@ -78,6 +94,14 @@ function letterRequestFromRow(row: LetterRequestRow): LetterRequest {
     addressedTo: row.addressed_to ?? undefined,
     purpose: row.purpose ?? undefined,
     status: row.status,
+    includeSalary: row.include_salary ?? undefined,
+    includeContract: row.include_contract ?? undefined,
+    notes: row.notes ?? undefined,
+    idNumber: row.id_number ?? undefined,
+    requiredBy: row.required_by ?? undefined,
+    rejectReason: row.reject_reason ?? undefined,
+    extraSignatories: row.extra_signatories ?? undefined,
+    draftTemplate: row.draft_template ?? undefined,
   }
 }
 
@@ -90,6 +114,14 @@ function letterRequestToRow(r: LetterRequest): LetterRequestRow {
     addressed_to: r.addressedTo ?? null,
     purpose: r.purpose ?? null,
     status: r.status,
+    include_salary: r.includeSalary ?? null,
+    include_contract: r.includeContract ?? null,
+    notes: r.notes ?? null,
+    id_number: r.idNumber ?? null,
+    required_by: r.requiredBy ?? null,
+    reject_reason: r.rejectReason ?? null,
+    extra_signatories: r.extraSignatories ?? null,
+    draft_template: r.draftTemplate ?? null,
   }
 }
 
@@ -102,11 +134,20 @@ async function hydrateFromSupabase() {
 hydrateFromSupabase()
 
 function syncUpsert(request: LetterRequest) {
+  const row = letterRequestToRow(request)
   supabase
     .from('letter_requests')
-    .upsert(letterRequestToRow(request))
+    .upsert(row)
     .then(({ error }) => {
-      if (error) showToast('Could not sync letter request to the server', 'danger')
+      if (!error) return
+      // Older databases don't have the v5 columns yet — retry with the original ones only.
+      const { id, type, requested_by, requested_at, addressed_to, purpose, status } = row
+      supabase
+        .from('letter_requests')
+        .upsert({ id, type, requested_by, requested_at, addressed_to, purpose, status })
+        .then(({ error: legacyError }) => {
+          if (legacyError) showToast('Could not sync letter request to the server', 'danger')
+        })
     })
 }
 
@@ -129,13 +170,18 @@ export function addLetterRequest(input: Omit<LetterRequest, 'id' | 'requestedAt'
   }
   setState([request, ...state])
   syncUpsert(request)
-  showToast(`${request.type} ready to download`, 'success')
   return request
 }
 
 export function deleteLetterRequest(id: string) {
   setState(state.filter((r) => r.id !== id))
   syncDelete(id)
+}
+
+export function updateLetter(id: string, patch: Partial<Omit<LetterRequest, 'id'>>) {
+  setState(state.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const updated = state.find((r) => r.id === id)
+  if (updated) syncUpsert(updated)
 }
 
 export function updateLetterStatus(id: string, status: LetterStatus) {

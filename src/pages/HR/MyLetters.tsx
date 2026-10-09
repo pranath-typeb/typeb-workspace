@@ -29,7 +29,7 @@ export default function MyLetters() {
       </div>
 
       <div className="card" style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-        Request an official letter — it's generated instantly and ready to download as a PDF.
+        Request an official letter — People Operations reviews it, and once it's issued you can view and download it as a PDF.
       </div>
 
       <div>
@@ -45,6 +45,8 @@ export default function MyLetters() {
               <th className="th2">Type</th>
               <th className="th2">Requested</th>
               <th className="th2">Purpose</th>
+              <th className="th2">Required by</th>
+              <th className="th2">Status</th>
               <th className="th2"></th>
             </tr>
           </thead>
@@ -54,11 +56,22 @@ export default function MyLetters() {
                 <td className="td2" data-primary>{r.type}</td>
                 <td className="td2" data-meta data-label="Requested">{fmtDate(r.requestedAt)}</td>
                 <td className="td2 wrap" data-meta data-label="Purpose">{r.purpose ?? '—'}</td>
+                <td className="td2" data-meta data-label="Required by">{r.requiredBy ? fmtDate(r.requiredBy) : '—'}</td>
+                <td className="td2" data-status>
+                  <span className={`badge ${r.status === 'Issued' ? 'b-pine' : r.status === 'Rejected' ? 'b-danger' : 'b-ember'}`}>{r.status}</span>
+                  {r.status === 'Rejected' && r.rejectReason && <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>{r.rejectReason}</div>}
+                </td>
                 <td className="td2" data-actions>
                   <div className="row-actions">
-                    <Link to={`/hr/letters/${r.id}`} className="row-action-btn" aria-label="View" title="View">
-                      <EyeIcon size={14} color="var(--color-text-secondary)" />
-                    </Link>
+                    {r.status === 'Issued' ? (
+                      <Link to={`/hr/letters/${r.id}`} className="row-action-btn" aria-label="View" title="View & download">
+                        <EyeIcon size={14} color="var(--color-text-secondary)" />
+                      </Link>
+                    ) : (
+                      <span className="row-action-btn" aria-label="Not issued yet" title="Available once issued" style={{ opacity: 0.35, cursor: 'not-allowed' }}>
+                        <EyeIcon size={14} color="var(--color-text-secondary)" />
+                      </span>
+                    )}
                     <button className="row-action-btn" onClick={() => setDeleting(r)} aria-label="Delete" title="Delete">
                       <TrashIcon size={14} color="var(--color-status-danger)" />
                     </button>
@@ -68,7 +81,7 @@ export default function MyLetters() {
             ))}
             {requests.length === 0 && (
               <tr>
-                <td className="td2" colSpan={4} style={{ color: 'var(--color-text-secondary)' }}>No letters requested yet.</td>
+                <td className="td2" colSpan={6} style={{ color: 'var(--color-text-secondary)' }}>No letters requested yet.</td>
               </tr>
             )}
           </tbody>

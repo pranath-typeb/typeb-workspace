@@ -22,6 +22,7 @@ import {
   parseLeaveDate,
   formatLeaveDate,
   PTO_TOTAL_ACCRUED,
+  countWorkingDays,
   type LeaveRequest,
   type LeaveType,
   type LeaveUnit,
@@ -142,7 +143,7 @@ function ApprovalsTab({ requests }: { requests: LeaveRequest[] }) {
   const approved = requests.filter((r) => r.status === 'Approved').length
   const rejected = requests.filter((r) => r.status === 'Rejected').length
 
-  function save(patch: { lineManagerStatus: TrackStatus; hrStatus: TrackStatus }) {
+  function save(patch: { lineManagerStatus: TrackStatus; hrStatus: TrackStatus; rejectReason?: string }) {
     if (!reviewing) return
     const nextStatus = overallLeaveStatus(patch.lineManagerStatus, patch.hrStatus)
     updateLeaveRequest(reviewing.id, { ...patch, status: nextStatus })
@@ -214,8 +215,14 @@ function ApprovalsTab({ requests }: { requests: LeaveRequest[] }) {
   )
 }
 
-function RequestsTable({ requests, onReview }: { requests: LeaveRequest[]; onReview: (r: LeaveRequest) => void }) {
+function RequestsTable({ requests: allRequests, onReview }: { requests: LeaveRequest[]; onReview: (r: LeaveRequest) => void }) {
+  const [pageSize, setPageSize] = useState(20)
+  const [page, setPage] = useState(1)
+  const pages = Math.max(1, Math.ceil(allRequests.length / pageSize))
+  const current = Math.min(page, pages)
+  const requests = allRequests.slice((current - 1) * pageSize, current * pageSize)
   return (
+    <>
     <div className="card" style={{ padding: 0, overflow: 'auto' }}>
       <table className="rt">
         <thead>
@@ -257,7 +264,12 @@ function RequestsTable({ requests, onReview }: { requests: LeaveRequest[]; onRev
                   </td>
                   <td className="td2" data-meta data-label="Department">{person?.department ?? '—'}</td>
                   <td className="td2" data-meta data-label="Type">{r.type}</td>
-                  <td className="td2" data-meta data-label="Dates">{r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}</td>
+                  <td className="td2" data-meta data-label="Dates">
+                    {r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}
+                    <div style={{ fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>
+                      {r.unit && r.unit !== 'Full Day' ? r.unit.replace('Half Day (', 'Half day – ').replace(')', '') : 'Full day'}
+                    </div>
+                  </td>
                   <td className="td2" data-meta data-label="Days">{r.days}d</td>
                   <td className="td2" data-status><span className={`badge ${trackBadge[lm]}`}>{lm}{r.lineManagerName ? ` · ${r.lineManagerName}` : ''}</span></td>
                   <td className="td2" data-status><span className={`badge ${trackBadge[hr]}`}>{hr}{r.hrName ? ` · ${r.hrName}` : ''}</span></td>
@@ -268,6 +280,23 @@ function RequestsTable({ requests, onReview }: { requests: LeaveRequest[]; onRev
         </tbody>
       </table>
     </div>
+    {allRequests.length > 10 && (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          Rows per page
+          <select className="input" style={{ width: 80 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>
+            {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <span>{(current - 1) * pageSize + 1}–{Math.min(current * pageSize, allRequests.length)} of {allRequests.length}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button className="btn-outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button>
+          Page {current} of {pages}
+          <button className="btn-outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</button>
+        </span>
+      </div>
+    )}
+    </>
   )
 }
 
@@ -278,11 +307,13 @@ function ReviewModal({
 }: {
   request: LeaveRequest
   onClose: () => void
-  onSave: (patch: { lineManagerStatus: TrackStatus; hrStatus: TrackStatus }) => void
+  onSave: (patch: { lineManagerStatus: TrackStatus; hrStatus: TrackStatus; rejectReason?: string }) => void
 }) {
   const [lineManagerStatus, setLineManagerStatus] = useState<TrackStatus>(request.lineManagerStatus ?? request.status)
   const [hrStatus, setHrStatus] = useState<TrackStatus>(request.hrStatus ?? request.status)
+  const [rejectReason, setRejectReason] = useState(request.rejectReason ?? '')
   const person = personByName(request.requestedBy)
+  const rejecting = lineManagerStatus === 'Rejected' || hrStatus === 'Rejected'
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -315,7 +346,14 @@ function ReviewModal({
               ))}
             </Select>
           </div>
-          <button className="btn-dark" onClick={() => onSave({ lineManagerStatus, hrStatus })}>Save decision</button>
+          {rejecting && (
+            <div>
+              <div className="field-label">Reason for rejecting</div>
+              <textarea className="input" rows={2} style={{ resize: 'vertical' }} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="e.g. Critical business requirements" />
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>The employee sees this on My Leave.</div>
+            </div>
+          )}
+          <button className="btn-dark" disabled={rejecting && rejectReason.trim().length === 0} onClick={() => onSave({ lineManagerStatus, hrStatus, rejectReason: rejecting ? rejectReason.trim() : undefined })}>Save decision</button>
         </div>
       </div>
     </div>
@@ -324,20 +362,6 @@ function ReviewModal({
 
 // This skips the approval chain — it records leave that's already happened (e.g. backfilling
 // from a spreadsheet), created already-approved on both tracks, same as the live reference.
-function countWorkingDays(startIso: string, endIso: string): number {
-  const start = new Date(startIso + 'T00:00:00')
-  const end = new Date(endIso + 'T00:00:00')
-  if (end < start) return 0
-  let count = 0
-  const cursor = new Date(start)
-  while (cursor <= end) {
-    const dow = cursor.getDay()
-    if (dow !== 0 && dow !== 6) count++
-    cursor.setDate(cursor.getDate() + 1)
-  }
-  return count
-}
-
 function AddLeaveModal({ people, defaultLieu, onClose }: { people: Person[]; defaultLieu: boolean; onClose: () => void }) {
   const [personId, setPersonId] = useState('')
   const [leaveType, setLeaveType] = useState<LeaveType>(defaultLieu ? 'LIEU' : 'PTO')
@@ -525,7 +549,12 @@ function CoverageTab({ requests, people, calendarEvents }: { requests: LeaveRequ
                     <td className="td2" data-primary>{r.requestedBy}</td>
                     <td className="td2" data-meta data-label="Department">{person?.department ?? '—'}</td>
                     <td className="td2" data-meta data-label="Type">{r.type}</td>
-                    <td className="td2" data-meta data-label="Dates">{r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}</td>
+                    <td className="td2" data-meta data-label="Dates">
+                    {r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}
+                    <div style={{ fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>
+                      {r.unit && r.unit !== 'Full Day' ? r.unit.replace('Half Day (', 'Half day – ').replace(')', '') : 'Full day'}
+                    </div>
+                  </td>
                     <td className="td2" data-meta data-label="Days">{r.days}d</td>
                   </tr>
                 )
@@ -563,18 +592,26 @@ function CoverageTab({ requests, people, calendarEvents }: { requests: LeaveRequ
 function BalancesTab({ requests, people }: { requests: LeaveRequest[]; people: ReturnType<typeof usePeople> }) {
   const [search, setSearch] = useState('')
   const [department, setDepartment] = useState<Department | 'All'>('All')
+  const [show, setShow] = useState<'Everyone' | 'With pending' | 'Low balance'>('Everyone')
+  const [pageSize, setPageSize] = useState(20)
+  const [page, setPage] = useState(1)
 
   const rows = useMemo(() => {
     return people
       .map((p) => {
-        const mine = requests.filter((r) => r.requestedBy === p.name)
+        // Only PTO draws on this balance — sick leave, unpaid time off and LIEU have their own rules.
+        const mine = requests.filter((r) => r.requestedBy === p.name && r.type === 'PTO')
         const taken = mine.filter((r) => r.status === 'Approved').reduce((sum, r) => sum + r.days, 0)
         const pending = mine.filter((r) => r.status === 'Pending').reduce((sum, r) => sum + r.days, 0)
         const available = Math.max(PTO_TOTAL_ACCRUED - taken - pending, 0)
         return { person: p, taken, pending, available, pct: Math.min(100, Math.round(((taken + pending) / PTO_TOTAL_ACCRUED) * 100)) }
       })
       .filter((r) => (department === 'All' || r.person.department === department) && (!search.trim() || r.person.name.toLowerCase().includes(search.trim().toLowerCase())))
-  }, [requests, people, search, department])
+      .filter((r) => show === 'Everyone' || (show === 'With pending' ? r.pending > 0 : r.available <= 2))
+  }, [requests, people, search, department, show])
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const current = Math.min(page, pages)
+  const visible = rows.slice((current - 1) * pageSize, current * pageSize)
 
   return (
     <>
@@ -596,6 +633,14 @@ function BalancesTab({ requests, people }: { requests: LeaveRequest[]; people: R
             ))}
           </Select>
         </div>
+        <div style={{ flex: '1 1 160px' }}>
+          <div className="field-label">Show</div>
+          <Select className="input" value={show} onChange={(e) => { setShow(e.target.value as typeof show); setPage(1) }}>
+            <option value="Everyone">Everyone</option>
+            <option value="With pending">With pending leave</option>
+            <option value="Low balance">Low balance (≤ 2d)</option>
+          </Select>
+        </div>
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
           {rows.length} of {people.length} employees
         </div>
@@ -608,13 +653,14 @@ function BalancesTab({ requests, people }: { requests: LeaveRequest[]; people: R
               <th className="th2">Employee</th>
               <th className="th2">Department</th>
               <th className="th2">Balance</th>
+              <th className="th2">PTO</th>
               <th className="th2">Taken</th>
               <th className="th2">Pending</th>
               <th className="th2">Available</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ person, taken, pending, available, pct }) => (
+            {visible.map(({ person, taken, pending, available, pct }) => (
               <tr key={person.id}>
                 <td className="td2" data-primary>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -631,14 +677,32 @@ function BalancesTab({ requests, people }: { requests: LeaveRequest[]; people: R
                     <span className="mono" style={{ fontSize: 12 }}>{pct}%</span>
                   </div>
                 </td>
+                <td className="td2 mono" data-meta data-label="PTO">{PTO_TOTAL_ACCRUED}d</td>
                 <td className="td2 mono" data-meta data-label="Taken">{taken}d</td>
                 <td className="td2 mono" data-meta data-label="Pending">{pending}d</td>
-                <td className="td2 mono" data-meta data-label="Available">{available.toFixed(1)}d</td>
+                <td className="td2 mono" data-meta data-label="Available" style={{ background: 'rgba(58,168,160,0.14)' }}>{available.toFixed(1)}d</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {rows.length > 10 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            Rows per page
+            <select className="input" style={{ width: 80 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>
+              {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <span>{(current - 1) * pageSize + 1}–{Math.min(current * pageSize, rows.length)} of {rows.length}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button className="btn-outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button>
+            Page {current} of {pages}
+            <button className="btn-outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</button>
+          </span>
+        </div>
+      )}
     </>
   )
 }
@@ -649,29 +713,58 @@ function BalancesTab({ requests, people }: { requests: LeaveRequest[]; people: R
 
 function PayrollTab({ requests, people }: { requests: LeaveRequest[]; people: ReturnType<typeof usePeople> }) {
   const now = new Date()
-  const monthLabel = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-
-  const rows = useMemo(() => {
-    return people.map((p) => {
-      const mine = requests.filter((r) => r.requestedBy === p.name && r.status === 'Approved')
-      const paid = mine.filter((r) => r.type !== 'Unpaid Time Off').reduce((sum, r) => sum + r.days, 0)
-      const unpaid = mine.filter((r) => r.type === 'Unpaid Time Off').reduce((sum, r) => sum + r.days, 0)
-      return { person: p, paid, unpaid }
+  const periods = useMemo(() => {
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+      return { value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requests, people])
+  }, [])
+  const [period, setPeriod] = useState(periods[0].value)
+  const [pageSize, setPageSize] = useState(20)
+  const [page, setPage] = useState(1)
 
-  const totalUnpaid = rows.reduce((sum, r) => sum + r.unpaid, 0)
+  // Days that actually fall inside the chosen month: a request spanning two months is split
+  // across them, a half-day counts 0.5.
+  const rows = useMemo(() => {
+    return people.map((p) => {
+      const byType: Record<string, number> = {}
+      for (const r of requests) {
+        if (r.requestedBy !== p.name || r.status !== 'Approved') continue
+        const days = leaveWorkingDays(r)
+        if (days.length === 0) continue
+        const perDay = r.days / days.length
+        const inMonth = days.filter((d) => d.startsWith(period)).length
+        if (inMonth > 0) byType[r.type] = (byType[r.type] ?? 0) + perDay * inMonth
+      }
+      const round = (n: number) => Math.round(n * 10) / 10
+      const unpaid = round(byType['Unpaid Time Off'] ?? 0)
+      const paid = round(Object.entries(byType).filter(([t]) => t !== 'Unpaid Time Off').reduce((sum, [, n]) => sum + n, 0))
+      const breakdown = Object.entries(byType).map(([t, n]) => `${round(n)} d ${t === 'Unpaid Time Off' ? 'Unpaid' : t}`).join(', ')
+      return { person: p, paid, unpaid, breakdown }
+    })
+  }, [requests, people, period])
+
+  const totalPaid = Math.round(rows.reduce((sum, r) => sum + r.paid, 0) * 10) / 10
+  const totalUnpaid = Math.round(rows.reduce((sum, r) => sum + r.unpaid, 0) * 10) / 10
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const current = Math.min(page, pages)
+  const visible = rows.slice((current - 1) * pageSize, current * pageSize)
 
   return (
     <>
-      <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <div>
+      <div className="card" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ width: 220 }}>
           <div className="field-label">Period</div>
-          <div style={{ fontSize: 16, fontWeight: 600 }}>{monthLabel}</div>
+          <Select className="input" value={period} onChange={(e) => { setPeriod(e.target.value); setPage(1) }}>
+            {periods.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </Select>
         </div>
-        <span style={{ fontSize: 12, color: totalUnpaid > 0 ? 'var(--color-status-danger)' : 'var(--color-text-secondary)' }}>
-          {totalUnpaid}d unpaid across {people.length} employees
+        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <span style={{ color: 'var(--color-status-success, #1f7a5c)' }}>{totalPaid}d paid</span>
+          {' · '}
+          <span style={{ color: totalUnpaid > 0 ? 'var(--color-status-danger)' : undefined }}>{totalUnpaid}d unpaid</span>
+          {' '}across {people.length} employees
         </span>
       </div>
 
@@ -683,10 +776,11 @@ function PayrollTab({ requests, people }: { requests: LeaveRequest[]; people: Re
               <th className="th2">Department</th>
               <th className="th2">Paid Leave Days</th>
               <th className="th2">Unpaid Leave Days</th>
+              <th className="th2">Breakdown</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ person, paid, unpaid }) => (
+            {visible.map(({ person, paid, unpaid, breakdown }) => (
               <tr key={person.id}>
                 <td className="td2" data-primary>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -695,13 +789,31 @@ function PayrollTab({ requests, people }: { requests: LeaveRequest[]; people: Re
                   </span>
                 </td>
                 <td className="td2" data-meta data-label="Department">{person.department ?? '—'}</td>
-                <td className="td2 mono" data-meta data-label="Paid Leave Days">{paid}d</td>
-                <td className="td2 mono" data-meta data-label="Unpaid Leave Days" style={{ color: unpaid > 0 ? 'var(--color-status-danger)' : undefined }}>{unpaid}d</td>
+                <td className="td2 mono" data-meta data-label="Paid Leave Days" style={{ background: paid > 0 ? 'rgba(58,168,160,0.14)' : undefined }}>{paid}d</td>
+                <td className="td2 mono" data-meta data-label="Unpaid Leave Days" style={{ background: unpaid > 0 ? 'rgba(220,80,40,0.14)' : undefined, color: unpaid > 0 ? 'var(--color-status-danger)' : undefined }}>{unpaid}d</td>
+                <td className="td2" data-meta data-label="Breakdown">{breakdown || '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {rows.length > 10 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            Rows per page
+            <select className="input" style={{ width: 80 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}>
+              {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <span>{(current - 1) * pageSize + 1}–{Math.min(current * pageSize, rows.length)} of {rows.length}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button className="btn-outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button>
+            Page {current} of {pages}
+            <button className="btn-outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</button>
+          </span>
+        </div>
+      )}
     </>
   )
 }
@@ -795,7 +907,12 @@ function HistoryTab({ requests }: { requests: LeaveRequest[] }) {
                     <td className="td2" data-primary>{r.requestedBy}</td>
                     <td className="td2" data-meta data-label="Department">{person?.department ?? '—'}</td>
                     <td className="td2" data-meta data-label="Type">{r.type}</td>
-                    <td className="td2" data-meta data-label="Dates">{r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}</td>
+                    <td className="td2" data-meta data-label="Dates">
+                    {r.date}{r.days > 1 ? ` – ${leaveEndDate(r)}` : ''}
+                    <div style={{ fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>
+                      {r.unit && r.unit !== 'Full Day' ? r.unit.replace('Half Day (', 'Half day – ').replace(')', '') : 'Full day'}
+                    </div>
+                  </td>
                     <td className="td2" data-meta data-label="Days">{r.days}d</td>
                     <td className="td2" data-status><span className={`badge ${trackBadge[lm]}`}>{lm}</span></td>
                     <td className="td2" data-status><span className={`badge ${trackBadge[hr]}`}>{hr}</span></td>

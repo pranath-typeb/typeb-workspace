@@ -198,6 +198,7 @@ export default function MyLeave() {
               <ViewField label="Unit" value={viewing.unit ?? 'Full Day'} />
               <ViewField label="Days" value={String(viewing.days)} />
               {viewing.description && <ViewField label="Description" value={viewing.description} />}
+              {viewing.status === 'Rejected' && viewing.rejectReason && <ViewField label="Rejection reason" value={viewing.rejectReason} />}
               <div>
                 <div className="field-label">Line Manager</div>
                 <TrackBadge status={viewing.lineManagerStatus} name={viewing.lineManagerName} />

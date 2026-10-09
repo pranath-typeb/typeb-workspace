@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import DatePicker from './DatePicker'
-import { addLeaveRequest, updateLeaveRequest, type LeaveRequest, type LeaveType, type LeaveUnit } from '../data/leave'
+import { addLeaveRequest, updateLeaveRequest, countWorkingDays, leaveEndDate, parseLeaveDate, useLeaveRequests, PTO_TOTAL_ACCRUED, PTO_TOTAL_USED, type LeaveRequest, type LeaveType, type LeaveUnit } from '../data/leave'
 import { CloseIcon } from './icons'
 import { Select } from './SearchableSelect'
 
@@ -12,7 +12,7 @@ interface RequestLeaveModalProps {
 }
 
 const leaveTypes: LeaveType[] = ['PTO', 'Sick Leave', 'Unpaid Time Off', 'Accrued Public Holiday', 'LIEU']
-const units: LeaveUnit[] = ['Full Day', 'Half Day (AM)', 'Half Day (PM)']
+type DayMode = 'full' | 'half' | 'multiple'
 
 function formatDate(iso: string): string {
   const d = new Date(iso + 'T00:00:00')
@@ -28,19 +28,27 @@ function toInputDate(display: string): string {
 }
 
 export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 'PTO', editing }: RequestLeaveModalProps) {
+  const all = useLeaveRequests()
+  const editEnd = editing && editing.days > 1 ? parseLeaveDate(leaveEndDate(editing)) : null
   const [type, setType] = useState<LeaveType>(editing?.type ?? defaultType)
+  const [mode, setMode] = useState<DayMode>(editing ? (editing.unit && editing.unit !== 'Full Day' ? 'half' : editing.days > 1 ? 'multiple' : 'full') : 'full')
+  const [halfUnit, setHalfUnit] = useState<LeaveUnit>(editing?.unit && editing.unit !== 'Full Day' ? editing.unit : 'Half Day (AM)')
   const [date, setDate] = useState(editing ? toInputDate(editing.date) : '')
-  const [unit, setUnit] = useState<LeaveUnit>(editing?.unit ?? 'Full Day')
-  const [days, setDays] = useState(editing?.days ?? 1)
+  const [endDate, setEndDate] = useState(editEnd ? editEnd.toLocaleDateString('en-CA') : '')
   const [description, setDescription] = useState(editing?.description ?? '')
 
-  const canSubmit = date.length > 0 && days > 0
+  const days = mode === 'half' ? 0.5 : mode === 'full' ? 1 : date && endDate ? countWorkingDays(date, endDate) : 0
+  const unit: LeaveUnit = mode === 'half' ? halfUnit : 'Full Day'
+  const rangeInvalid = mode === 'multiple' && date.length > 0 && endDate.length > 0 && endDate < date
+  const canSubmit = date.length > 0 && days > 0 && !rangeInvalid
 
-  function changeUnit(next: LeaveUnit) {
-    setUnit(next)
-    if (next !== 'Full Day') setDays(0.5)
-    else if (days === 0.5) setDays(1)
-  }
+  // Balance mirrors My Leave: accrued − used − other pending, excluding the request being edited.
+  const pendingOthers = all
+    .filter((r) => r.requestedBy === requestedBy && r.status === 'Pending' && r.id !== editing?.id)
+    .reduce((sum, r) => sum + r.days, 0)
+  const available = Math.max(PTO_TOTAL_ACCRUED - PTO_TOTAL_USED - pendingOthers, 0)
+  const balanceAfter = available - days
+  const showBalance = type === 'PTO'
 
   function submit() {
     if (!canSubmit) return
@@ -53,18 +61,47 @@ export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 
     onClose()
   }
 
+  const modes: Array<{ id: DayMode; label: string }> = [
+    { id: 'full', label: 'Single Full Day' },
+    { id: 'half', label: 'Single Half Day' },
+    { id: 'multiple', label: 'Multiple Days' },
+  ]
+  const stat = { fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' as const, color: 'var(--color-text-secondary)' }
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>{editing ? 'Edit leave request' : 'Request leave'}</div>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <div>
+            <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>{editing ? 'Edit leave request' : 'Request leave'}</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+              {editing ? 'Update your request while it is still pending' : 'Submit a new leave request'}
+            </div>
+          </div>
           <button onClick={onClose} aria-label="Close" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CloseIcon color="var(--color-text-secondary)" />
           </button>
         </div>
 
+        <div style={{ display: 'flex', gap: 24, padding: '12px 16px', borderRadius: 12, background: 'var(--color-surface-muted, rgba(0,0,0,0.04))' }}>
+          <div>
+            <div style={stat}>Days requested</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 2 }}>{days}</div>
+          </div>
+          <div>
+            <div style={stat}>Available PTO</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 2 }}>{showBalance ? available : '—'}</div>
+          </div>
+          <div>
+            <div style={stat}>Balance after</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 2, color: showBalance && balanceAfter < 0 ? 'var(--color-status-danger)' : 'var(--color-status-success, #1f7a5c)' }}>
+              {showBalance ? balanceAfter : '—'}
+            </div>
+          </div>
+        </div>
+
         <div>
-          <div className="field-label">Type</div>
+          <div className="field-label">Leave type</div>
           <Select className="input" value={type} onChange={(e) => setType(e.target.value as LeaveType)}>
             {leaveTypes.map((t) => (
               <option key={t} value={t}>{t}</option>
@@ -72,35 +109,44 @@ export default function RequestLeaveModal({ onClose, requestedBy, defaultType = 
           </Select>
         </div>
 
-        <div style={{ display: 'flex', gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <div className="field-label">Date</div>
-            <DatePicker value={date} onChange={setDate} />
-          </div>
-          <div style={{ width: 150 }}>
-            <div className="field-label">Unit</div>
-            <Select className="input" value={unit} onChange={(e) => changeUnit(e.target.value as LeaveUnit)}>
-              {units.map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </Select>
-          </div>
-          <div style={{ width: 90 }}>
-            <div className="field-label">Days</div>
-            <input
-              className="input"
-              type="number"
-              min={0.5}
-              step={0.5}
-              value={days}
-              disabled={unit !== 'Full Day'}
-              onChange={(e) => setDays(Number(e.target.value))}
-            />
+        <div>
+          <div className="field-label">Day unit</div>
+          <div role="radiogroup" style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+            {modes.map((m) => (
+              <label key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer' }}>
+                <input type="radio" name="leave-day-mode" checked={mode === m.id} onChange={() => setMode(m.id)} />
+                {m.label}
+              </label>
+            ))}
           </div>
         </div>
 
+        <div style={{ display: 'flex', gap: 12 }}>
+          <div style={{ flex: 1 }}>
+            <div className="field-label">{mode === 'multiple' ? 'Start date' : 'Date'}</div>
+            <DatePicker value={date} onChange={setDate} />
+          </div>
+          {mode === 'multiple' && (
+            <div style={{ flex: 1 }}>
+              <div className="field-label">End date</div>
+              <DatePicker value={endDate} onChange={setEndDate} />
+            </div>
+          )}
+          {mode === 'half' && (
+            <div style={{ width: 150 }}>
+              <div className="field-label">Half</div>
+              <Select className="input" value={halfUnit} onChange={(e) => setHalfUnit(e.target.value as LeaveUnit)}>
+                <option value="Half Day (AM)">Morning</option>
+                <option value="Half Day (PM)">Afternoon</option>
+              </Select>
+            </div>
+          )}
+        </div>
+        {rangeInvalid && <div style={{ fontSize: 12, color: 'var(--color-status-danger)' }}>End date must be on or after the start date.</div>}
+        {mode === 'multiple' && days > 0 && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{days} working days (weekends excluded)</div>}
+
         <div>
-          <div className="field-label">Description (optional)</div>
+          <div className="field-label">Reason / note</div>
           <textarea
             className="input"
             rows={2}

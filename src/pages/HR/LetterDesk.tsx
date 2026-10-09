@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import HrSidebar from '../../components/HrSidebar'
 import { Select } from '../../components/SearchableSelect'
 import { avatarContent } from '../../components/Avatar'
-import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon, DownloadIcon } from '../../components/icons'
-import { useLetterRequests, updateLetterStatus, type LetterRequest, type LetterStatus } from '../../data/letters'
+import { IdBadgeIcon, EyeIcon, SearchIcon, DownloadIcon } from '../../components/icons'
+import { useLetterRequests, type LetterStatus } from '../../data/letters'
 import { personById, type Department } from '../../data/people'
 
 const statusBadge: Record<LetterStatus, string> = {
@@ -26,7 +27,7 @@ export default function LetterDesk() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<LetterStatus | 'All'>('All')
   const [department, setDepartment] = useState<Department | 'All'>('All')
-  const [viewing, setViewing] = useState<LetterRequest | null>(null)
+  const navigate = useNavigate()
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -117,13 +118,14 @@ export default function LetterDesk() {
               <th className="th2">Employee</th>
               <th className="th2">Type</th>
               <th className="th2">Requested</th>
+              <th className="th2">Required by</th>
               <th className="th2">Status</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td className="td2" colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
+                <td className="td2" colSpan={7} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
                   No requests match these filters.
                 </td>
               </tr>
@@ -135,7 +137,7 @@ export default function LetterDesk() {
                   <tr key={r.id}>
                     <td className="td2" data-actions>
                       <div className="row-actions">
-                        <button className="row-action-btn" onClick={() => setViewing(r)} aria-label="View" title="View">
+                        <button className="row-action-btn" onClick={() => navigate(`/hr/letter-desk/${r.id}`)} aria-label={s === 'Pending' ? 'Review' : 'View'} title={s === 'Pending' ? 'Review' : 'View'}>
                           <EyeIcon size={14} color="var(--color-text-secondary)" />
                         </button>
                         {s === 'Issued' && (
@@ -155,6 +157,7 @@ export default function LetterDesk() {
                     </td>
                     <td className="td2" data-meta data-label="Type">{r.type}</td>
                     <td className="td2" data-meta data-label="Requested">{fmtDate(r.requestedAt)}</td>
+                    <td className="td2" data-meta data-label="Required by">{r.requiredBy ? fmtDate(r.requiredBy) : '—'}</td>
                     <td className="td2" data-status><span className={`badge ${statusBadge[s]}`}>{s}</span></td>
                   </tr>
                 )
@@ -164,50 +167,7 @@ export default function LetterDesk() {
         </table>
       </div>
 
-      {viewing && (
-        <div className="modal-backdrop" onClick={() => setViewing(null)}>
-          <div className="modal" style={{ width: 440 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="serif" style={{ fontSize: 19, letterSpacing: '-0.5px' }}>{personById(viewing.requestedBy)?.name}</div>
-              <button onClick={() => setViewing(null)} aria-label="Close" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CloseIcon color="var(--color-text-secondary)" />
-              </button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <ViewField label="Letter Type" value={viewing.type} />
-              {viewing.purpose && <ViewField label="Purpose" value={viewing.purpose} />}
-              {viewing.addressedTo && <ViewField label="Addressed To" value={viewing.addressedTo} />}
-              <ViewField label="Requested" value={fmtDate(viewing.requestedAt)} />
-              <div>
-                <div className="field-label">Status</div>
-                <Select
-                  className="input"
-                  value={viewing.status}
-                  onChange={(e) => {
-                    const next = e.target.value as LetterStatus
-                    updateLetterStatus(viewing.id, next)
-                    setViewing((v) => (v ? { ...v, status: next } : v))
-                  }}
-                >
-                  {(['Pending', 'Issued', 'Rejected'] as LetterStatus[]).map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </AppShell>
-  )
-}
-
-function ViewField({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="field-label">{label}</div>
-      <div style={{ fontSize: 14, fontWeight: 500 }}>{value}</div>
-    </div>
   )
 }
 

@@ -26,6 +26,7 @@ export interface LeaveRequest {
   lineManagerName?: string
   hrStatus?: TrackStatus
   hrName?: string
+  rejectReason?: string
 }
 
 // The overall status shown everywhere that only cares about one badge (Home, Calendar,
@@ -119,6 +120,20 @@ export function leaveWorkingDays(req: Pick<LeaveRequest, 'date' | 'days'>): stri
   return out
 }
 
+export function countWorkingDays(startIso: string, endIso: string): number {
+  const start = new Date(startIso + 'T00:00:00')
+  const end = new Date(endIso + 'T00:00:00')
+  if (end < start) return 0
+  let count = 0
+  const cursor = new Date(start)
+  while (cursor <= end) {
+    const dow = cursor.getDay()
+    if (dow !== 0 && dow !== 6) count++
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return count
+}
+
 export function leaveCoversDate(req: Pick<LeaveRequest, 'date' | 'days'>, ymd: string): boolean {
   return leaveWorkingDays(req).includes(ymd)
 }
@@ -198,6 +213,7 @@ interface LeaveRequestRow {
   line_manager_name: string | null
   hr_status: TrackStatus | null
   hr_name: string | null
+  reject_reason?: string | null
 }
 
 function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
@@ -214,6 +230,7 @@ function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
     lineManagerName: row.line_manager_name ?? undefined,
     hrStatus: row.hr_status ?? undefined,
     hrName: row.hr_name ?? undefined,
+    rejectReason: row.reject_reason ?? undefined,
   }
 }
 
@@ -231,6 +248,7 @@ function leaveRequestToRow(r: LeaveRequest): LeaveRequestRow {
     line_manager_name: r.lineManagerName ?? null,
     hr_status: r.hrStatus ?? null,
     hr_name: r.hrName ?? null,
+    reject_reason: r.rejectReason ?? null,
   }
 }
 
@@ -250,11 +268,21 @@ async function hydrateFromSupabase() {
 hydrateFromSupabase()
 
 function syncUpsert(request: LeaveRequest) {
+  const row = leaveRequestToRow(request)
   supabase
     .from('leave_requests')
-    .upsert(leaveRequestToRow(request))
+    .upsert(row)
     .then(({ error }) => {
-      if (error) showToast('Could not sync leave request to the server', 'danger')
+      if (!error) return
+      // Databases without the v7 reject_reason column: retry without it.
+      const { reject_reason: _omit, ...legacy } = row
+      void _omit
+      supabase
+        .from('leave_requests')
+        .upsert(legacy)
+        .then(({ error: legacyError }) => {
+          if (legacyError) showToast('Could not sync leave request to the server', 'danger')
+        })
     })
 }
 

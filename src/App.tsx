@@ -36,6 +36,9 @@ import PreOnboarding from './pages/HR/PreOnboarding'
 import Holidays from './pages/HR/Holidays'
 import Templates from './pages/HR/Templates'
 import LetterDesk from './pages/HR/LetterDesk'
+import TemplateEditor from './pages/HR/TemplateEditor'
+import SignatureRequests from './pages/HR/SignatureRequests'
+import LetterReview from './pages/HR/LetterReview'
 import LeaveApprovals from './pages/HR/LeaveApprovals'
 import Guard from './components/Guard'
 import HrSidebar from './components/HrSidebar'
@@ -117,6 +120,9 @@ export default function App() {
       <Route path="/hr/referrals" element={<Guard cap="hr.manage"><Referrals /></Guard>} />
       <Route path="/hr/leave-approvals" element={<Guard cap="leave.approve"><LeaveApprovals /></Guard>} />
       <Route path="/hr/letter-desk" element={<Guard cap="hr.manage"><LetterDesk /></Guard>} />
+      <Route path="/hr/letter-desk/:id" element={<Guard cap="hr.manage"><LetterReview /></Guard>} />
+      <Route path="/hr/templates/:id" element={<Guard cap="hr.manage"><TemplateEditor /></Guard>} />
+      <Route path="/hr/signature-requests" element={<SignatureRequests />} />
       <Route path="/hr/templates" element={<Guard cap="hr.manage"><Templates /></Guard>} />
       <Route path="/hr/holidays" element={<Guard cap="hr.manage"><Holidays /></Guard>} />
       <Route path="/hr/pre-onboarding" element={<Guard cap="hr.lifecycle"><PreOnboarding /></Guard>} />

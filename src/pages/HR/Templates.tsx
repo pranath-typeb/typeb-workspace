@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import AppShell from '../../components/AppShell'
 import HrSidebar from '../../components/HrSidebar'
 import { Select } from '../../components/SearchableSelect'
-import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon, PlusIcon } from '../../components/icons'
+import { BlocksTab, SignaturesTab } from '../../components/LetterBlocksPanel'
+import { CURRENT_USER_ID } from '../../data/people'
+import { IdBadgeIcon, EyeIcon, EditIcon, SearchIcon, CloseIcon, PlusIcon } from '../../components/icons'
 import { LETTER_TYPES, type LetterType } from '../../data/letters'
 import { useLetterTemplates, addLetterTemplate, updateTemplateStatus, type LetterTemplate, type TemplateStatus } from '../../data/letterTemplates'
 
@@ -20,6 +23,8 @@ function fmtDate(iso: string): string {
 
 export default function Templates() {
   const templates = useLetterTemplates()
+  const navigate = useNavigate()
+  const [tab, setTab] = useState<'Templates' | 'Headers' | 'Footers' | 'Signatures'>('Templates')
   const [search, setSearch] = useState('')
   const [letterType, setLetterType] = useState<LetterType | 'All'>('All')
   const [status, setStatus] = useState<TemplateStatus | 'All'>('All')
@@ -71,6 +76,24 @@ export default function Templates() {
         </button>
       </div>
 
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border-default)' }}>
+        {(['Templates', 'Headers', 'Footers', 'Signatures'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{ padding: '10px 16px', fontSize: 13, fontWeight: 600, borderBottom: tab === t ? '2px solid var(--color-text-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'Headers' && <BlocksTab kind="header" />}
+      {tab === 'Footers' && <BlocksTab kind="footer" />}
+      {tab === 'Signatures' && <SignaturesTab ownerId={CURRENT_USER_ID} />}
+
+      {tab === 'Templates' && (
+        <>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Stat label="Total Templates" value={String(templates.length)} hint="Across all letter types" />
         <Stat label="Active" value={String(active)} hint="Available to use" />
@@ -133,9 +156,14 @@ export default function Templates() {
               filtered.map((t) => (
                 <tr key={t.id}>
                   <td className="td2" data-actions>
-                    <button className="row-action-btn" onClick={() => setViewing(t)} aria-label="View" title="View">
-                      <EyeIcon size={14} color="var(--color-text-secondary)" />
-                    </button>
+                    <div className="row-actions">
+                      <button className="row-action-btn" onClick={() => setViewing(t)} aria-label="View" title="View">
+                        <EyeIcon size={14} color="var(--color-text-secondary)" />
+                      </button>
+                      <button className="row-action-btn" onClick={() => navigate(`/hr/templates/${t.id}`)} aria-label="Edit content" title="Edit content">
+                        <EditIcon size={14} color="var(--color-text-secondary)" />
+                      </button>
+                    </div>
                   </td>
                   <td className="td2" data-primary>{t.name}</td>
                   <td className="td2" data-meta data-label="Letter Type">{t.letterType}</td>
@@ -149,6 +177,9 @@ export default function Templates() {
           </tbody>
         </table>
       </div>
+
+        </>
+      )}
 
       {viewing && (
         <div className="modal-backdrop" onClick={() => setViewing(null)}>

@@ -25,6 +25,7 @@ const MY_HR_ITEMS = [
   { key: 'leave', to: '/hr/leave', label: 'My Leave', icon: ClockIcon },
   { key: 'letters', to: '/hr/letters', label: 'My Letters', icon: LetterIcon },
   { key: 'policies', to: '/hr/policies', label: 'Policies', icon: PolicyIcon },
+  { key: 'signature-requests', to: '/hr/signature-requests', label: 'Signature Requests', icon: ClipboardIcon },
   { key: 'benefits', to: '/hr/benefits', label: 'Benefits', icon: BenefitsIcon },
   { key: 'expenses', to: '/hr/expenses', label: 'Expenses', icon: DollarIcon },
   { key: 'financial-support', to: '/hr/financial-support', label: 'Financial Support', icon: WalletIcon },
