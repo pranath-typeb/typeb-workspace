@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CURRENT_USER_ID } from './people'
 import { addEntry, todayLocal, toLocalDateStr } from './timeEntries'
 import { showToast } from './toast'
+import { loadPref, savePref } from './userPrefs'
 import { isAmbientPlaying, playChime, setAmbientVolume, startAmbient, stopAmbient, subscribeAmbient, type SoundKey } from './ambient'
 
 // Focus (Pomodoro-style) sessions. Module-level pub-sub like the other data/*.ts stores.
@@ -108,6 +109,31 @@ let run: FocusRun = load<FocusRun>(RUN_KEY, {
 })
 
 let listeners: Array<() => void> = []
+
+// Settings and finished-session history follow the person across devices; the running timer
+// (RUN_KEY) stays per device on purpose.
+loadPref<FocusSettings>(
+  'focus-settings',
+  (remote) => {
+    settings = { ...DEFAULT_SETTINGS, ...remote }
+    save(SETTINGS_KEY, settings)
+    if (run.status === 'idle') {
+      const total = phaseSeconds(run.phase, settings)
+      run = { ...run, totalSec: total, remainingSec: total }
+    }
+    emit()
+  },
+  () => (localStorage.getItem(SETTINGS_KEY) ? settings : null),
+)
+loadPref<FocusSession[]>(
+  'focus-history',
+  (remote) => {
+    history = remote
+    save(HISTORY_KEY, history)
+    emit()
+  },
+  () => (history.length ? history : null),
+)
 let tickId: ReturnType<typeof setInterval> | null = null
 const originalTitle = typeof document !== 'undefined' ? document.title : ''
 
@@ -180,6 +206,7 @@ function completePhase() {
     }
     history = [session, ...history].slice(0, 400)
     save(HISTORY_KEY, history)
+    savePref('focus-history', history)
     if (settings.logToTimesheet) {
       const now = new Date()
       const startMinutes = Math.max(0, now.getHours() * 60 + now.getMinutes() - minutes)
@@ -329,6 +356,7 @@ export function setFocusProject(projectId: string) {
 export function updateFocusSettings(patch: Partial<FocusSettings>) {
   settings = { ...settings, ...patch }
   save(SETTINGS_KEY, settings)
+  savePref('focus-settings', settings)
   // Keep an idle timer in step with the duration being edited.
   if (run.status === 'idle') {
     const total = phaseSeconds(run.phase, settings)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { todayLocal, toLocalDateStr } from './timeEntries'
 import { playChime } from './ambient'
+import { loadPref, savePref } from './userPrefs'
 
 // Movement reminders. Counts *active* time in the app (tab visible + recent input) and, once
 // it passes the chosen interval, offers a short guided stretch — a gentle card, never a modal
@@ -114,6 +115,29 @@ let listeners: Array<() => void> = []
 let engineStarted = false
 let focusRunningProbe: () => boolean = () => false
 
+loadPref<WellbeingSettings>(
+  'wellbeing-settings',
+  (remote) => {
+    settings = { ...DEFAULT_SETTINGS, ...remote }
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    } catch {
+      // ignore
+    }
+    emit()
+  },
+  () => (localStorage.getItem(SETTINGS_KEY) ? settings : null),
+)
+loadPref<string[]>(
+  'move-breaks',
+  (remote) => {
+    breakDates = remote
+    persistBreaks()
+    emit()
+  },
+  () => (breakDates.length ? breakDates : null),
+)
+
 function emit() {
   listeners.forEach((l) => l())
 }
@@ -135,6 +159,10 @@ function persistBreaks() {
   } catch {
     // ignore
   }
+}
+
+function syncBreaks() {
+  savePref('move-breaks', breakDates.slice(-400))
 }
 
 function onSecond() {
@@ -195,6 +223,7 @@ export function startGuidedBreak() {
 export function finishBreak() {
   breakDates = [...breakDates, todayLocal()]
   persistBreaks()
+  syncBreaks()
   activeSeconds = 0
   idleSeconds = 0
   setReminder({ phase: 'done', guidedRemaining: 0 })
@@ -231,6 +260,7 @@ export function updateWellbeingSettings(patch: Partial<WellbeingSettings>) {
   } catch {
     // ignore
   }
+  savePref('wellbeing-settings', settings)
   emit()
 }
 

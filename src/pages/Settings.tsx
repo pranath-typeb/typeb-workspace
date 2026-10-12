@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useNotificationPrefs, setNotificationPref } from '../data/userPrefs'
 import AppShell from '../components/AppShell'
 import { avatarContent } from '../components/Avatar'
 import { CURRENT_USER_ID, updatePerson, usePeople } from '../data/people'
@@ -98,10 +99,7 @@ export default function Settings() {
   const [city, setCity] = useState(person.city ?? '')
   const [timezone, setTimezone] = useState(person.timezone)
 
-  const [emailDigest, setEmailDigest] = useState(true)
-  const [timesheetReminders, setTimesheetReminders] = useState(true)
-  const [mentions, setMentions] = useState(true)
-  const [productUpdates, setProductUpdates] = useState(false)
+  const { emailDigest, timesheetReminders, mentions, productUpdates } = useNotificationPrefs()
 
   const navPos = useNavPosition()
   const navPinned = useNavPinned()
@@ -255,28 +253,28 @@ export default function Settings() {
                 <div style={{ fontSize: 14, fontWeight: 600 }}>Weekly email digest</div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>A summary of your week, sent every Monday.</div>
               </div>
-              <Switch on={emailDigest} onToggle={() => setEmailDigest((v) => !v)} />
+              <Switch on={emailDigest} onToggle={() => setNotificationPref('emailDigest', !emailDigest)} />
             </div>
             <div className="settings-row">
               <div>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>Timesheet reminders</div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Nudge me if a week is unsubmitted by Friday.</div>
               </div>
-              <Switch on={timesheetReminders} onToggle={() => setTimesheetReminders((v) => !v)} />
+              <Switch on={timesheetReminders} onToggle={() => setNotificationPref('timesheetReminders', !timesheetReminders)} />
             </div>
             <div className="settings-row">
               <div>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>Mentions & comments</div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>When someone mentions you or comments on your work.</div>
               </div>
-              <Switch on={mentions} onToggle={() => setMentions((v) => !v)} />
+              <Switch on={mentions} onToggle={() => setNotificationPref('mentions', !mentions)} />
             </div>
             <div className="settings-row">
               <div>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>Product updates</div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Occasional news about new features.</div>
               </div>
-              <Switch on={productUpdates} onToggle={() => setProductUpdates((v) => !v)} />
+              <Switch on={productUpdates} onToggle={() => setNotificationPref('productUpdates', !productUpdates)} />
             </div>
           </div>
         </>
