@@ -125,7 +125,7 @@ export function BlocksTab({ kind }: { kind: BlockKind }) {
               <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
               <div className="row-actions">
                 <button className="row-action-btn" aria-label="Edit" title="Edit" onClick={() => setEditing(b)}><EditIcon size={14} color="var(--color-text-secondary)" /></button>
-                <button className="row-action-btn" aria-label="Delete" title="Delete" onClick={() => setDeleting(b)}><TrashIcon size={14} color="var(--color-status-danger)" /></button>
+                <button className="row-action-btn" aria-label="Delete" title="Delete" onClick={() => setDeleting(b)}><TrashIcon size={14} color="var(--danger-fg)" /></button>
               </div>
             </div>
             <div style={{ background: '#fff', color: '#111', borderRadius: 10, border: '1px solid var(--color-border-default)', padding: '4px 16px' }}>
@@ -166,7 +166,7 @@ export function SignaturesTab({ ownerId }: { ownerId: string }) {
               <div><div style={{ fontWeight: 600, fontSize: 14 }}>{s.name}</div><div style={{ fontSize: 11, color: 'var(--color-text-secondary)', textTransform: 'capitalize' }}>{s.kind}</div></div>
               <div className="row-actions">
                 <button className="row-action-btn" aria-label="Edit" title="Edit" onClick={() => setEditing(s)}><EditIcon size={14} color="var(--color-text-secondary)" /></button>
-                <button className="row-action-btn" aria-label="Delete" title="Delete" onClick={() => setDeleting(s)}><TrashIcon size={14} color="var(--color-status-danger)" /></button>
+                <button className="row-action-btn" aria-label="Delete" title="Delete" onClick={() => setDeleting(s)}><TrashIcon size={14} color="var(--danger-fg)" /></button>
               </div>
             </div>
             <div style={{ background: '#fff', borderRadius: 10, border: '1px solid var(--color-border-default)', padding: 12, minHeight: 70, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

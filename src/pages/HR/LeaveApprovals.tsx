@@ -40,7 +40,7 @@ const trackBadge: Record<TrackStatus, string> = {
   'N/A': 'b-neutral',
 }
 
-const leaveTypeOptions: Array<LeaveType | 'All'> = ['All', 'PTO', 'Sick Leave', 'Unpaid Time Off', 'Accrued Public Holiday', 'LIEU']
+const leaveTypeOptions: Array<LeaveType | 'All'> = ['All', 'PTO', 'Sick Leave', 'Unpaid Time Off', 'Maternity Leave', 'Paternity Leave', 'Accrued Public Holiday', 'LIEU']
 const statusOptions: Array<LeaveStatus | 'All'> = ['All', 'Pending', 'Approved', 'Rejected']
 const departmentOptions: Array<Department | 'All'> = ['All', 'Technology', 'Growth', 'Strategy', 'Operations', 'People']
 
@@ -120,6 +120,7 @@ function ApprovalsTab({ requests }: { requests: LeaveRequest[] }) {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<LeaveStatus | 'All'>('All')
   const [leaveType, setLeaveType] = useState<LeaveType | 'All'>('All')
+  const [employee, setEmployee] = useState('All')
   const [department, setDepartment] = useState<Department | 'All'>('All')
   const [reviewing, setReviewing] = useState<LeaveRequest | null>(null)
 
@@ -132,11 +133,13 @@ function ApprovalsTab({ requests }: { requests: LeaveRequest[] }) {
       if (status !== 'All' && r.status !== status) return false
       if (leaveType !== 'All' && r.type !== leaveType) return false
       if (department !== 'All' && person?.department !== department) return false
+      if (employee !== 'All' && r.requestedBy !== employee) return false
       if (q && !r.requestedBy.toLowerCase().includes(q)) return false
       return true
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scoped, search, status, leaveType, department])
+  }, [scoped, search, status, leaveType, department, employee])
+  const employeeNames = useMemo(() => [...new Set(scoped.map((r) => r.requestedBy))].sort(), [scoped])
 
   const total = requests.length
   const pending = requests.filter((r) => r.status === 'Pending').length
@@ -196,6 +199,13 @@ function ApprovalsTab({ requests }: { requests: LeaveRequest[] }) {
           </Select>
         </div>
         <div style={{ flex: '1 1 160px' }}>
+          <div className="field-label">Employee</div>
+          <Select className="input" value={employee} onChange={(e) => setEmployee(e.target.value)}>
+            <option value="All">All Employees</option>
+            {employeeNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </Select>
+        </div>
+        <div style={{ flex: '1 1 160px' }}>
           <div className="field-label">Department</div>
           <Select className="input" value={department} onChange={(e) => setDepartment(e.target.value as Department | 'All')}>
             {departmentOptions.map((d) => (
@@ -235,12 +245,14 @@ function RequestsTable({ requests: allRequests, onReview }: { requests: LeaveReq
             <th className="th2">Days</th>
             <th className="th2">Line Manager</th>
             <th className="th2">HR / Admin</th>
+            <th className="th2">Submitted</th>
+            <th className="th2">Description</th>
           </tr>
         </thead>
         <tbody>
           {requests.length === 0 ? (
             <tr>
-              <td className="td2" colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
+              <td className="td2" colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
                 No requests match these filters.
               </td>
             </tr>
@@ -273,6 +285,8 @@ function RequestsTable({ requests: allRequests, onReview }: { requests: LeaveReq
                   <td className="td2" data-meta data-label="Days">{r.days}d</td>
                   <td className="td2" data-status><span className={`badge ${trackBadge[lm]}`}>{lm}{r.lineManagerName ? ` · ${r.lineManagerName}` : ''}</span></td>
                   <td className="td2" data-status><span className={`badge ${trackBadge[hr]}`}>{hr}{r.hrName ? ` · ${r.hrName}` : ''}</span></td>
+                  <td className="td2" data-meta data-label="Submitted">{r.submittedAt ? new Date(r.submittedAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'}</td>
+                  <td className="td2 wrap" data-meta data-label="Description">{r.description ?? '—'}</td>
                 </tr>
               )
             })
@@ -761,9 +775,9 @@ function PayrollTab({ requests, people }: { requests: LeaveRequest[]; people: Re
           </Select>
         </div>
         <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-          <span style={{ color: 'var(--color-status-success, #1f7a5c)' }}>{totalPaid}d paid</span>
+          <span style={{ color: 'var(--brand-mid)' }}>{totalPaid}d paid</span>
           {' · '}
-          <span style={{ color: totalUnpaid > 0 ? 'var(--color-status-danger)' : undefined }}>{totalUnpaid}d unpaid</span>
+          <span style={{ color: totalUnpaid > 0 ? 'var(--danger-fg)' : undefined }}>{totalUnpaid}d unpaid</span>
           {' '}across {people.length} employees
         </span>
       </div>
@@ -790,7 +804,7 @@ function PayrollTab({ requests, people }: { requests: LeaveRequest[]; people: Re
                 </td>
                 <td className="td2" data-meta data-label="Department">{person.department ?? '—'}</td>
                 <td className="td2 mono" data-meta data-label="Paid Leave Days" style={{ background: paid > 0 ? 'rgba(58,168,160,0.14)' : undefined }}>{paid}d</td>
-                <td className="td2 mono" data-meta data-label="Unpaid Leave Days" style={{ background: unpaid > 0 ? 'rgba(220,80,40,0.14)' : undefined, color: unpaid > 0 ? 'var(--color-status-danger)' : undefined }}>{unpaid}d</td>
+                <td className="td2 mono" data-meta data-label="Unpaid Leave Days" style={{ background: unpaid > 0 ? 'rgba(220,80,40,0.14)' : undefined, color: unpaid > 0 ? 'var(--danger-fg)' : undefined }}>{unpaid}d</td>
                 <td className="td2" data-meta data-label="Breakdown">{breakdown || '—'}</td>
               </tr>
             ))}

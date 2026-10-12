@@ -33,6 +33,7 @@ export default function Offboarding() {
   const people = usePeople()
   const cases = useOffboardingCases()
   const [search, setSearch] = useState('')
+  const [scope, setScope] = useState<'Active' | 'Completed' | 'All'>('Active')
   const [stage, setStage] = useState<OffboardingStage | 'All'>('All')
   const [reason, setReason] = useState<OffboardingReason | 'All'>('All')
   const [viewing, setViewing] = useState<OffboardingCase | null>(null)
@@ -49,12 +50,14 @@ export default function Offboarding() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return cases.filter((c) => {
+      if (scope === 'Active' && c.stage === 'Completed') return false
+      if (scope === 'Completed' && c.stage !== 'Completed') return false
       if (stage !== 'All' && c.stage !== stage) return false
       if (reason !== 'All' && c.reason !== reason) return false
       if (q && !personById(c.personId)?.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [cases, search, stage, reason])
+  }, [cases, search, stage, reason, scope])
 
   const active = cases.filter((c) => c.stage !== 'Completed').length
   const now = new Date()
@@ -102,6 +105,12 @@ export default function Offboarding() {
         <Stat label="Completing This Month" value={String(completingThisMonth)} hint="Last working day falls now" />
         <Stat label="Completed" value={String(completed)} hint="Fully processed" />
         <Stat label="Total Cases" value={String(cases.length)} hint="All time" />
+      </div>
+
+      <div style={{ display: 'flex', gap: 8 }}>
+        {(['Active', 'Completed', 'All'] as const).map((t) => (
+          <button key={t} onClick={() => setScope(t)} style={{ padding: '6px 14px', borderRadius: 999, fontSize: 13, fontWeight: 600, border: '1px solid var(--color-border-default)', background: scope === t ? 'var(--color-text-primary)' : 'transparent', color: scope === t ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)' }}>{t}</button>
+        ))}
       </div>
 
       <div className="card" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>

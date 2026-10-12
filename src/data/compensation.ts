@@ -127,3 +127,55 @@ export function proposeIncrease(personId: string, proposedSalary: number, propos
   const updated = state.find((r) => r.personId === personId)
   if (updated) syncUpsert(updated)
 }
+
+
+// A running log of salary changes, kept in this browser (there is no history table yet).
+export interface CompChange {
+  personId: string
+  date: string
+  from: number
+  to: number
+  action: 'Approved' | 'Rejected'
+}
+const HISTORY_KEY = 'typeb-hr.comp-history.v1'
+let history: CompChange[] = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as CompChange[]
+  } catch {
+    return []
+  }
+})()
+let historyListeners: Array<(h: CompChange[]) => void> = []
+
+function logChange(change: CompChange) {
+  history = [change, ...history]
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
+  } catch {
+    // storage unavailable — in-memory only
+  }
+  historyListeners.forEach((l) => l(history))
+}
+
+export function useCompensationHistory(): CompChange[] {
+  const [value, setValue] = useState(history)
+  useEffect(() => {
+    historyListeners.push(setValue)
+    return () => {
+      historyListeners = historyListeners.filter((l) => l !== setValue)
+    }
+  }, [])
+  return value
+}
+
+export function decideIncrease(personId: string, decision: 'Approved' | 'Rejected') {
+  const record = state.find((r) => r.personId === personId)
+  if (!record || record.proposedSalary === undefined) return
+  const today = new Date().toISOString().slice(0, 10)
+  logChange({ personId, date: today, from: record.monthlySalary, to: record.proposedSalary, action: decision })
+  const next: CompRecord = decision === 'Approved'
+    ? { ...record, monthlySalary: record.proposedSalary, lastReview: today, status: 'On Track', proposedSalary: undefined, proposedEffective: undefined }
+    : { ...record, status: 'On Track', proposedSalary: undefined, proposedEffective: undefined }
+  setState(state.map((r) => (r.personId === personId ? next : r)))
+  syncUpsert(next)
+}

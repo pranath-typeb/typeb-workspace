@@ -69,10 +69,10 @@ export default function HrOverview() {
   const latestLabel = useMemo(() => payrollPeriods.filter((p) => p.payDate).sort((a, b) => (b.payDate ?? '').localeCompare(a.payDate ?? ''))[0]?.label, [payrollPeriods])
   const monthPeriods = payrollPeriods.filter((p) => p.label === latestLabel)
   const breakdown = [
-    { label: 'Base salary', value: monthPeriods.reduce((s, p) => s + (p.earnings?.base ?? earningsTotal(p)), 0), color: '#0f0f10' },
-    { label: 'Incentives', value: monthPeriods.reduce((s, p) => s + (p.earnings?.incentives ?? 0), 0), color: '#0b5d57' },
-    { label: 'Bonus', value: monthPeriods.reduce((s, p) => s + (p.earnings?.bonus ?? 0), 0), color: '#3aa8a0' },
-    { label: 'Deductions', value: monthPeriods.reduce((s, p) => s + deductionsTotal(p), 0), color: '#b9b9bd' },
+    { label: 'Base salary', value: monthPeriods.reduce((s, p) => s + (p.earnings?.base ?? earningsTotal(p)), 0), color: 'var(--color-text-primary)' },
+    { label: 'Incentives', value: monthPeriods.reduce((s, p) => s + (p.earnings?.incentives ?? 0), 0), color: 'var(--brand-mid)' },
+    { label: 'Bonus', value: monthPeriods.reduce((s, p) => s + (p.earnings?.bonus ?? 0), 0), color: 'var(--brand-bar)' },
+    { label: 'Deductions', value: monthPeriods.reduce((s, p) => s + deductionsTotal(p), 0), color: 'var(--color-text-tertiary)' },
   ]
   const breakdownTotal = breakdown.reduce((s, b) => s + b.value, 0)
 
@@ -169,8 +169,8 @@ export default function HrOverview() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             <Donut done={ackDone} total={ackTotal} />
             <div style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#0b5d57', marginRight: 6 }} />Acknowledged <b className="mono">{ackDone}</b></div>
-              <div><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#e3e3e6', marginRight: 6 }} />Pending <b className="mono">{ackPending}</b></div>
+              <div><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--brand-mid)', marginRight: 6 }} />Acknowledged <b className="mono">{ackDone}</b></div>
+              <div><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: 'var(--color-border-default)', marginRight: 6 }} />Pending <b className="mono">{ackPending}</b></div>
               <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{published.length} published policies × {people.length} people</div>
             </div>
           </div>
@@ -185,7 +185,7 @@ export default function HrOverview() {
           </div>
           <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.8px', marginTop: 8 }}>{money(breakdown[0].value + breakdown[1].value + breakdown[2].value)}</div>
           <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10 }}>Total pay · {latestLabel ?? '—'}</div>
-          <div style={{ display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden', background: '#eee' }}>
+          <div style={{ display: 'flex', height: 22, borderRadius: 6, overflow: 'hidden', background: 'var(--color-background-muted)' }}>
             {breakdown.map((b) => breakdownTotal > 0 && b.value > 0 && <div key={b.label} title={`${b.label} ${money(b.value)}`} style={{ width: `${(b.value / breakdownTotal) * 100}%`, background: b.color }} />)}
           </div>
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10, fontSize: 12 }}>
@@ -205,8 +205,8 @@ export default function HrOverview() {
           </div>
           <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '4px 0 8px' }}>{off.length} {off.length === 1 ? 'employee is' : 'employees are'} away today</div>
           {off.slice(0, 4).map((r, i) => (
-            <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '8px 0', borderTop: i === 0 ? 'none' : '1px solid var(--table-row-border)', fontSize: 13 }}>
-              <span><b>{personByName(r.requestedBy)?.name ?? r.requestedBy}</b> <span style={{ color: 'var(--color-text-secondary)' }}>· {r.type}</span></span>
+            <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '2px 10px', padding: '8px 0', borderTop: i === 0 ? 'none' : '1px solid var(--table-row-border)', fontSize: 13 }}>
+              <span style={{ minWidth: 0 }}><b>{personByName(r.requestedBy)?.name ?? r.requestedBy}</b> <span style={{ color: 'var(--color-text-secondary)' }}>· {r.type}</span></span>
               <span style={{ color: 'var(--color-text-secondary)' }}>{r.date}</span>
             </div>
           ))}
@@ -222,8 +222,8 @@ function Donut({ done, total }: { done: number; total: number }) {
   const pct = total > 0 ? done / total : 0
   return (
     <svg width="96" height="96" viewBox="0 0 96 96" role="img" aria-label={`${Math.round(pct * 100)}% acknowledged`}>
-      <circle cx="48" cy="48" r={r} fill="none" stroke="#e3e3e6" strokeWidth="10" />
-      <circle cx="48" cy="48" r={r} fill="none" stroke="#0b5d57" strokeWidth="10" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 48 48)" strokeLinecap="round" />
+      <circle cx="48" cy="48" r={r} fill="none" stroke="var(--color-border-default)" strokeWidth="10" />
+      <circle cx="48" cy="48" r={r} fill="none" stroke="var(--brand-mid)" strokeWidth="10" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 48 48)" strokeLinecap="round" />
       <text x="48" y="53" textAnchor="middle" fontSize="16" fontWeight="600" fill="currentColor">{Math.round(pct * 100)}%</text>
     </svg>
   )

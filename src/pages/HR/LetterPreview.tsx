@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { DownloadIcon } from '../../components/icons'
 import Breadcrumb from '../../components/Breadcrumb'
 import LetterPaper from '../../components/LetterPaper'
@@ -16,6 +16,7 @@ export default function LetterPreview() {
   const requests = useSignatureRequests().filter((r) => r.letterId === id)
   const waiting = requests.filter((r) => r.status === 'Pending').length
   const [downloading, setDownloading] = useState(false)
+  const [search] = useSearchParams()
   const signatories = requests
     .filter((r) => r.status === 'Signed' && r.signature)
     .map((r) => ({ signature: r.signature!, name: personById(r.signerId)?.name ?? '', title: personById(r.signerId)?.title }))
@@ -28,6 +29,11 @@ export default function LetterPreview() {
       showToast('Letter downloaded', 'success')
     }, 600)
   }
+
+  useEffect(() => {
+    if (search.get('download') === '1' && letter && person && waiting === 0) download()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [letter?.id])
 
   if (!letter || !person) {
     return (

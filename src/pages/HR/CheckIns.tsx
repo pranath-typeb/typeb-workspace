@@ -5,7 +5,9 @@ import { Select } from '../../components/SearchableSelect'
 import { avatarContent } from '../../components/Avatar'
 import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon } from '../../components/icons'
 import { usePeople, personById } from '../../data/people'
-import { useCheckIns, completeCheckIn, type CheckIn, type CheckInStatus } from '../../data/checkIns'
+import { showToast } from '../../data/toast'
+import DatePicker from '../../components/DatePicker'
+import { useCheckIns, completeCheckIn, addCheckIn, type CheckIn, type CheckInStatus } from '../../data/checkIns'
 
 const statusBadge: Record<CheckInStatus, string> = {
   Scheduled: 'b-neutral',
@@ -15,17 +17,41 @@ const statusBadge: Record<CheckInStatus, string> = {
 
 const statusOptions: Array<CheckInStatus | 'All'> = ['All', 'Scheduled', 'Completed', 'Overdue']
 
+// Standard review points after joining, in months.
+const MILESTONES: Array<{ months: number; label: string }> = [
+  { months: 1, label: '1 month' },
+  { months: 3, label: '3 months' },
+  { months: 6, label: '6 months' },
+  { months: 12, label: '1 year' },
+  { months: 24, label: '2 years' },
+]
+function addMonths(iso: string, months: number): string {
+  const d = new Date(iso + 'T00:00:00')
+  d.setMonth(d.getMonth() + months)
+  return d.toISOString().slice(0, 10)
+}
+// Which review a check-in is: the closest milestone at or before its date.
+function phaseFor(startDate: string, scheduled: string): string {
+  const months = (new Date(scheduled + 'T00:00:00').getTime() - new Date(startDate + 'T00:00:00').getTime()) / (86400000 * 30.44)
+  const hit = [...MILESTONES].reverse().find((m) => months >= m.months - 0.6)
+  return hit ? `${hit.label} check-in` : 'Early check-in'
+}
+
 function fmtDate(iso: string): string {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export default function CheckIns() {
-  usePeople()
+  const people = usePeople()
   const checkIns = useCheckIns()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<CheckInStatus | 'All'>('All')
   const [viewing, setViewing] = useState<CheckIn | null>(null)
   const [notesDraft, setNotesDraft] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [newPerson, setNewPerson] = useState('')
+  const [newDate, setNewDate] = useState('')
+  const [timelineId, setTimelineId] = useState('')
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -39,6 +65,16 @@ export default function CheckIns() {
   const completed = checkIns.filter((c) => c.status === 'Completed').length
   const overdue = checkIns.filter((c) => c.status === 'Overdue').length
   const completionRate = checkIns.length ? Math.round((completed / checkIns.length) * 100) : 0
+
+  function createCheckIn() {
+    const person = personById(newPerson)
+    if (!person || !newDate) return
+    addCheckIn({ personId: person.id, managerId: person.managerId ?? person.id, scheduledDate: newDate })
+    showToast(`Check-in scheduled for ${person.name}`, 'success')
+    setCreating(false)
+    setNewPerson('')
+    setNewDate('')
+  }
 
   function openView(c: CheckIn) {
     setViewing(c)
@@ -58,7 +94,10 @@ export default function CheckIns() {
       appHref="/hr/leave"
       sidebar={<HrSidebar active="check-ins" badges={{ 'check-ins': overdue }} />}
     >
-      <div className="page-title">Check-ins</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} className="page-title">
+        <span>Check-ins</span>
+        <button className="btn-dark" onClick={() => setCreating(true)}>New check-in</button>
+      </div>
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Stat label="Total Check-ins" value={String(checkIns.length)} hint="All time" />
@@ -66,6 +105,38 @@ export default function CheckIns() {
         <Stat label="Overdue" value={String(overdue)} hint="Past their scheduled date" />
         <Stat label="Completion Rate" value={`${completionRate}%`} hint="Of all check-ins" />
       </div>
+
+      {(() => {
+        const person = personById(timelineId || checkIns[0]?.personId || '')
+        if (!person) return null
+        const todayIso = new Date().toISOString().slice(0, 10)
+        const points = [{ label: 'Joined', date: person.startDate }, ...MILESTONES.map((m) => ({ label: m.label, date: addMonths(person.startDate, m.months) }))]
+        return (
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Milestone timeline</div>
+              <div style={{ width: 240 }}>
+                <Select className="input" value={person.id} onChange={(e) => setTimelineId(e.target.value)}>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 0, overflowX: 'auto' }}>
+              {points.map((pt, i) => {
+                const past = pt.date <= todayIso
+                return (
+                  <div key={pt.label} style={{ flex: '1 0 110px', position: 'relative', paddingTop: 18 }}>
+                    <div style={{ position: 'absolute', top: 6, left: 0, right: 0, height: 2, background: i === 0 ? 'transparent' : past ? 'var(--brand-mid)' : 'var(--color-border-default)' }} />
+                    <div style={{ position: 'absolute', top: 0, left: 0, width: 14, height: 14, borderRadius: '50%', background: past ? 'var(--brand-mid)' : 'var(--color-background-page)', border: '2px solid var(--brand-mid)' }} />
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{pt.label}</div>
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{fmtDate(pt.date)}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })()}
 
       <div className="card" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: '2 1 220px' }}>
@@ -97,6 +168,7 @@ export default function CheckIns() {
               <th className="th2"></th>
               <th className="th2">Employee</th>
               <th className="th2">Manager</th>
+              <th className="th2">Phase</th>
               <th className="th2">Scheduled Date</th>
               <th className="th2">Status</th>
             </tr>
@@ -104,7 +176,7 @@ export default function CheckIns() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td className="td2" colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
+                <td className="td2" colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>
                   No check-ins match these filters.
                 </td>
               </tr>
@@ -128,6 +200,7 @@ export default function CheckIns() {
                       )}
                     </td>
                     <td className="td2" data-meta data-label="Manager">{manager?.name ?? '—'}</td>
+                    <td className="td2" data-meta data-label="Phase">{person ? phaseFor(person.startDate, c.scheduledDate) : '—'}</td>
                     <td className="td2" data-meta data-label="Scheduled Date">{fmtDate(c.scheduledDate)}</td>
                     <td className="td2" data-status><span className={`badge ${statusBadge[c.status]}`}>{c.status}</span></td>
                   </tr>
@@ -137,6 +210,29 @@ export default function CheckIns() {
           </tbody>
         </table>
       </div>
+
+      {creating && (
+        <div className="modal-backdrop" onClick={() => setCreating(false)}>
+          <div className="modal" style={{ width: 400 }} onClick={(e) => e.stopPropagation()}>
+            <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>New check-in</div>
+            <div>
+              <div className="field-label">Employee</div>
+              <Select className="input" value={newPerson} onChange={(e) => setNewPerson(e.target.value)}>
+                <option value="">Select employee</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            </div>
+            <div>
+              <div className="field-label">Date</div>
+              <DatePicker value={newDate} onChange={setNewDate} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+              <button className="btn-outline" onClick={() => setCreating(false)}>Cancel</button>
+              <button className="btn-dark" disabled={!newPerson || !newDate} onClick={createCheckIn}>Schedule</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {viewing && (
         <div className="modal-backdrop" onClick={() => setViewing(null)}>

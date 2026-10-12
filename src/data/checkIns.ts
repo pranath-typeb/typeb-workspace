@@ -116,3 +116,10 @@ export function completeCheckIn(id: string, notes?: string) {
   const updated = state.find((c) => c.id === id)
   if (updated) syncUpsert(updated)
 }
+
+export function addCheckIn(input: { personId: string; managerId: string; scheduledDate: string }): CheckIn {
+  const checkIn: CheckIn = { id: `ci${Date.now()}`, status: 'Scheduled', ...input }
+  setState([...state, checkIn])
+  syncUpsert(checkIn)
+  return checkIn
+}

@@ -6,7 +6,9 @@ import Breadcrumb from '../../components/Breadcrumb'
 import LetterPaper from '../../components/LetterPaper'
 import { Select } from '../../components/SearchableSelect'
 import { IdBadgeIcon, CloseIcon } from '../../components/icons'
-import { LETTER_TYPES, updateLetter, useLetterRequests, type LetterType } from '../../data/letters'
+import { useLetterTypes, updateLetter, useLetterRequests, type LetterType } from '../../data/letters'
+import { useLetterTemplates } from '../../data/letterTemplates'
+import { EditIcon } from '../../components/icons'
 import SignaturePad, { SignatureImage } from '../../components/SignaturePad'
 import { CURRENT_USER_ID, personById, usePeople } from '../../data/people'
 import { newId, requestSignatures, saveSignatureRequest, useSignatureRequests, useSignatures } from '../../data/letterAssets'
@@ -18,6 +20,7 @@ function fmtDate(iso?: string): string {
 }
 
 export default function LetterReview() {
+  const letterTypes = useLetterTypes()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const letter = useLetterRequests().find((r) => r.id === id)
@@ -26,6 +29,7 @@ export default function LetterReview() {
   const [template, setTemplate] = useState<LetterType>(letter?.draftTemplate ?? letter?.type ?? 'Service Letter')
   const [extraOn, setExtraOn] = useState((letter?.extraSignatories?.length ?? 0) > 0)
   const [extra, setExtra] = useState<string[]>(letter?.extraSignatories ?? [])
+  const templates = useLetterTemplates()
   const mine = useSignatures().filter((s) => s.ownerId === CURRENT_USER_ID)
   const requests = useSignatureRequests()
   const [signId, setSignId] = useState('')
@@ -69,7 +73,12 @@ export default function LetterReview() {
     ['Phone', person.phone ?? '—'],
     ['Start date', fmtDate(person.startDate)],
     ['Employment type', person.employmentType ? person.employmentType.replace('_', '-') : '—'],
+    ['Timezone', person.timezone ?? '—'],
     ['City', person.city ?? '—'],
+    ['Country', person.jurisdiction ?? '—'],
+    ['Employment status', 'Active'],
+    ['End date', '—'],
+    ...Object.entries(letter.details ?? {}).map(([k, v]) => [k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()), /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v] as [string, string]),
     ['NIC / Passport', letter.idNumber ?? '—'],
     ['Purpose', letter.purpose ?? '—'],
     ['Required by', fmtDate(letter.requiredBy)],
@@ -143,6 +152,11 @@ export default function LetterReview() {
                     <option key={p.id} value={p.id}>{p.name} — {p.title}</option>
                   ))}
                 </Select>
+                {letterRequests.filter((r) => r.status === 'Pending').map((r) => (
+                  <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(255,120,80,0.18)', color: 'var(--danger-fg)', fontSize: 13 }}>
+                    <b>Waiting for signature</b> · {personById(r.signerId)?.name}
+                  </div>
+                ))}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {extra.map((pid) => (
                     <span key={pid} className={`badge ${letterRequests.find((r) => r.signerId === pid)?.status === 'Signed' ? 'b-pine' : 'b-ember'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -162,13 +176,23 @@ export default function LetterReview() {
 
         <div className="card" style={{ flex: '1.4 1 440px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Preview</div>
-          <div style={{ maxWidth: 320 }}>
-            <div className="field-label">Choose template</div>
-            <Select className="input" value={template} disabled={decided} onChange={(e) => setTemplate(e.target.value as LetterType)}>
-              {LETTER_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </Select>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div style={{ width: 320, maxWidth: '100%' }}>
+              <div className="field-label">Choose template <span style={{ color: 'var(--danger-fg)' }}>*</span></div>
+              <Select className="input" value={template} disabled={decided} onChange={(e) => setTemplate(e.target.value as LetterType)}>
+                {letterTypes.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </Select>
+            </div>
+            {(() => {
+              const tp = templates.find((t) => t.letterType === template && t.status === 'Active')
+              return tp ? (
+                <Link to={`/hr/templates/${tp.id}`} className="btn-outline" aria-label="Edit template" title="Edit this template" style={{ padding: '8px 10px' }}>
+                  <EditIcon size={14} color="var(--color-text-secondary)" />
+                </Link>
+              ) : null
+            })()}
           </div>
           <div style={{ background: 'var(--color-background-subtle)', padding: 16, borderRadius: 12 }}>
             <LetterPaper letter={draftLetter} person={person} signatories={signed} />
@@ -195,7 +219,7 @@ export default function LetterReview() {
             </div>
           ) : (
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn-outline" style={{ color: 'var(--color-status-danger)' }} onClick={() => setRejecting(true)}>Reject</button>
+              <button className="btn-outline" style={{ color: 'var(--danger-fg)' }} onClick={() => setRejecting(true)}>Reject</button>
               <div style={{ display: 'flex', gap: 12 }}>
                 <button className="btn-outline" onClick={saveDraft}>Save as draft</button>
                 <button className="btn-dark" onClick={issue}>Approve &amp; issue</button>

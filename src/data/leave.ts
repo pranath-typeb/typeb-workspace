@@ -3,7 +3,17 @@ import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
 import { CURRENT_USER_ID, personById } from './people'
 
-export type LeaveType = 'PTO' | 'Sick Leave' | 'Unpaid Time Off' | 'Accrued Public Holiday' | 'LIEU'
+export type LeaveType = 'PTO' | 'Sick Leave' | 'Unpaid Time Off' | 'Accrued Public Holiday' | 'LIEU' | 'Maternity Leave' | 'Paternity Leave'
+
+// What an employee can pick when requesting leave, with the wording the design uses.
+export const REQUESTABLE_LEAVE_TYPES: Array<{ value: LeaveType; label: string }> = [
+  { value: 'PTO', label: 'Paid Time-Off (PTO)' },
+  { value: 'Unpaid Time Off', label: 'Unpaid Time-Off' },
+  { value: 'Maternity Leave', label: 'Maternity Leave' },
+  { value: 'Paternity Leave', label: 'Paternity Leave' },
+]
+// Parental leave has its own statutory entitlement — it never comes out of the PTO balance.
+export const isParentalLeave = (t: LeaveType) => t === 'Maternity Leave' || t === 'Paternity Leave'
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected'
 export type LeaveUnit = 'Full Day' | 'Half Day (AM)' | 'Half Day (PM)'
 // A request track can also be 'N/A' — there's no line manager to review (e.g. the founder).
@@ -27,6 +37,7 @@ export interface LeaveRequest {
   hrStatus?: TrackStatus
   hrName?: string
   rejectReason?: string
+  submittedAt?: string // ISO timestamp
 }
 
 // The overall status shown everywhere that only cares about one badge (Home, Calendar,
@@ -214,6 +225,7 @@ interface LeaveRequestRow {
   hr_status: TrackStatus | null
   hr_name: string | null
   reject_reason?: string | null
+  submitted_at?: string | null
 }
 
 function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
@@ -231,6 +243,7 @@ function leaveRequestFromRow(row: LeaveRequestRow): LeaveRequest {
     hrStatus: row.hr_status ?? undefined,
     hrName: row.hr_name ?? undefined,
     rejectReason: row.reject_reason ?? undefined,
+    submittedAt: row.submitted_at ?? undefined,
   }
 }
 
@@ -249,6 +262,7 @@ function leaveRequestToRow(r: LeaveRequest): LeaveRequestRow {
     hr_status: r.hrStatus ?? null,
     hr_name: r.hrName ?? null,
     reject_reason: r.rejectReason ?? null,
+    submitted_at: r.submittedAt ?? null,
   }
 }
 
@@ -274,9 +288,10 @@ function syncUpsert(request: LeaveRequest) {
     .upsert(row)
     .then(({ error }) => {
       if (!error) return
-      // Databases without the v7 reject_reason column: retry without it.
-      const { reject_reason: _omit, ...legacy } = row
-      void _omit
+      // Databases without the newer columns (v7 reject_reason, v8 submitted_at): retry without them.
+      const { reject_reason: _r, submitted_at: _s, ...legacy } = row
+      void _r
+      void _s
       supabase
         .from('leave_requests')
         .upsert(legacy)
@@ -315,6 +330,7 @@ export function addLeaveRequest(input: Omit<LeaveRequest, 'id' | 'status' | 'lin
     ...input,
     id: `l${Date.now()}`,
     status: 'Pending',
+    submittedAt: new Date().toISOString(),
     ...reviewersFor(input.requestedBy),
   }
   setState([request, ...state])

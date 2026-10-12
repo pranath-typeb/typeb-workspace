@@ -63,6 +63,7 @@ export default function FinanceSupport() {
         <Stat label="Pending Review" value={String(pending)} hint="Awaiting a decision" />
         <Stat label="Approved" value={String(approved)} hint="Not yet disbursed" />
         <Stat label="Total Disbursed" value={`$${totalDisbursed.toLocaleString()}`} hint="Paid out to date" />
+        <Stat label="Outstanding Loans" value={`$${requests.filter((r) => r.status === 'Disbursed' && r.repaymentMonths && (r.type === 'Emergency Loan' || r.type === 'Salary Advance')).reduce((sum, r) => sum + r.amount, 0).toLocaleString()}`} hint={`${requests.filter((r) => r.status === 'Disbursed' && r.repaymentMonths && (r.type === 'Emergency Loan' || r.type === 'Salary Advance')).length} loans & advances being repaid`} />
       </div>
 
       <div className="card" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>

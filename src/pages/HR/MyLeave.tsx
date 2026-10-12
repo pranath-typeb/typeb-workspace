@@ -4,6 +4,7 @@ import HrSidebar from '../../components/HrSidebar'
 import { IdBadgeIcon, EyeIcon, EditIcon, TrashIcon, CloseIcon } from '../../components/icons'
 import RequestLeaveModal from '../../components/RequestLeaveModal'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import { avatarContent } from '../../components/Avatar'
 import {
   useLeaveRequests,
   deleteLeaveRequest,
@@ -55,7 +56,9 @@ export default function MyLeave() {
   const requests = tab === 'Leave Requests' ? leaveRequests : lieuRequests
 
   const pendingDays = myRequests.filter((r) => r.status === 'Pending').reduce((sum, r) => sum + r.days, 0)
-  const availablePto = Math.max(PTO_TOTAL_ACCRUED - PTO_TOTAL_USED - pendingDays, 0)
+  // Only pending PTO is held against the balance — pending LIEU, unpaid and parental requests don't draw on it.
+  const pendingPtoDays = myRequests.filter((r) => r.status === 'Pending' && r.type === 'PTO').reduce((sum, r) => sum + r.days, 0)
+  const availablePto = Math.max(PTO_TOTAL_ACCRUED - PTO_TOTAL_USED - pendingPtoDays, 0)
 
   const cycle = leaveCycleFor(me.startDate)
 
@@ -145,7 +148,7 @@ export default function MyLeave() {
                             <EditIcon size={14} color="var(--color-text-secondary)" />
                           </button>
                           <button className="row-action-btn" onClick={() => setDeleting(r)} aria-label="Delete" title="Delete">
-                            <TrashIcon size={14} color="var(--color-status-danger)" />
+                            <TrashIcon size={14} color="var(--danger-fg)" />
                           </button>
                         </>
                       )}
@@ -184,32 +187,39 @@ export default function MyLeave() {
 
       {viewing && (
         <div className="modal-backdrop" onClick={() => setViewing(null)}>
-          <div className="modal" style={{ width: 380 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal" style={{ width: 500 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="serif" style={{ fontSize: 19, letterSpacing: '-0.5px' }}>Leave request</div>
+              <div style={{ fontSize: 17, fontWeight: 600 }}>{viewing.type === 'LIEU' ? 'LIEU Request' : 'Leave Request'}</div>
               <button onClick={() => setViewing(null)} aria-label="Close" style={{ width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <CloseIcon color="var(--color-text-secondary)" />
               </button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <ViewField label="Type" value={viewing.type} />
-              <ViewField label="Start Date" value={viewing.date} />
-              <ViewField label="End Date" value={leaveEndDate(viewing)} />
-              <ViewField label="Unit" value={viewing.unit ?? 'Full Day'} />
-              <ViewField label="Days" value={String(viewing.days)} />
-              {viewing.description && <ViewField label="Description" value={viewing.description} />}
-              {viewing.status === 'Rejected' && viewing.rejectReason && <ViewField label="Rejection reason" value={viewing.rejectReason} />}
-              <div>
-                <div className="field-label">Line Manager</div>
-                <TrackBadge status={viewing.lineManagerStatus} name={viewing.lineManagerName} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div className="avatar" style={{ width: 52, height: 52, fontSize: 16 }}>{avatarContent(me)}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.4px', textTransform: 'uppercase' }}>{me.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{[me.email, me.title, me.department].filter(Boolean).join('  ·  ')}</div>
               </div>
-              <div>
-                <div className="field-label">HR / Admin</div>
-                <TrackBadge status={viewing.hrStatus} name={viewing.hrName} />
+            </div>
+            <div style={{ border: '1px solid var(--color-border-default)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: 12, borderRadius: 10, background: 'var(--color-background-subtle)', flexWrap: 'wrap' }}>
+                <div>
+                  <div className="field-label">Line manager</div>
+                  <TrackBadge status={viewing.lineManagerStatus} name={viewing.lineManagerName} />
+                </div>
+                <span aria-hidden style={{ flex: '0 0 28px', borderTop: '1.5px dashed var(--color-text-tertiary)', marginBottom: 12 }} />
+                <div>
+                  <div className="field-label">HR admin</div>
+                  <TrackBadge status={viewing.hrStatus} name={viewing.hrName} />
+                </div>
               </div>
-              <div>
-                <div className="field-label">Overall Status</div>
-                <span className={`badge ${statusBadge[viewing.status]}`}>{viewing.status}</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 16px' }}>
+                {viewing.type !== 'LIEU' && <ViewField label="Leave type" value={viewing.type === 'Unpaid Time Off' ? 'Unpaid Time-Off' : viewing.type} />}
+                <ViewField label="Date unit" value={viewing.days > 1 ? 'Multiple Days' : viewing.unit && viewing.unit !== 'Full Day' ? 'Single Half Day' : 'Single Full Day'} />
+                <ViewField label="Date" value={viewing.days > 1 ? `${viewing.date} – ${leaveEndDate(viewing)}` : viewing.date} />
+                <ViewField label="Reason / note" value={viewing.description ?? '-'} />
+                {viewing.type === 'LIEU' ? <ViewField label="PTO earned" value={`+${viewing.days} Day${viewing.days === 1 ? '' : 's'}`} /> : <ViewField label="Duration" value={`${viewing.days} day${viewing.days === 1 ? '' : 's'}`} />}
+                {viewing.status === 'Rejected' && viewing.rejectReason && <ViewField label="Rejection reason" value={viewing.rejectReason} />}
               </div>
             </div>
           </div>
@@ -218,8 +228,8 @@ export default function MyLeave() {
 
       {deleting && (
         <ConfirmDialog
-          title="Delete leave request?"
-          message={`This will permanently remove the ${deleting.type} request for ${deleting.date}.`}
+          title={`Delete ${deleting.type === 'Unpaid Time Off' ? 'Unpaid Time-Off' : deleting.type}?`}
+          message="Held days return to your balance. To book those dates again, you'll need to submit a new request."
           confirmLabel="Delete"
           onCancel={() => setDeleting(null)}
           onConfirm={() => {

@@ -97,7 +97,9 @@ export default function Home() {
   const timer = useTimerState()
   const requests = useLeaveRequests()
   const pendingDays = requests.filter((r) => r.status === 'Pending').reduce((sum, r) => sum + r.days, 0)
-  const availablePto = Math.max(PTO_TOTAL_ACCRUED - PTO_TOTAL_USED - pendingDays, 0)
+  // Only pending PTO is held against the balance — pending LIEU, unpaid and parental requests don't draw on it.
+  const pendingPtoDays = requests.filter((r) => r.status === 'Pending' && r.type === 'PTO').reduce((sum, r) => sum + r.days, 0)
+  const availablePto = Math.max(PTO_TOTAL_ACCRUED - PTO_TOTAL_USED - pendingPtoDays, 0)
 
   const timeEntries = useTimeEntries()
   const recentWorks = useMemo(() => recentWorkGroups(timeEntries), [timeEntries])

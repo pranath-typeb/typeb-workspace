@@ -6,7 +6,10 @@ import { Select } from '../../components/SearchableSelect'
 import { BlocksTab, SignaturesTab } from '../../components/LetterBlocksPanel'
 import { CURRENT_USER_ID } from '../../data/people'
 import { IdBadgeIcon, EyeIcon, EditIcon, SearchIcon, CloseIcon, PlusIcon } from '../../components/icons'
-import { LETTER_TYPES, type LetterType } from '../../data/letters'
+import { addLetterType, useLetterTypes, type LetterType } from '../../data/letters'
+import { docxToHtml } from '../../lib/docxImport'
+import { saveTemplateContent } from '../../data/letterAssets'
+import { showToast } from '../../data/toast'
 import { useLetterTemplates, addLetterTemplate, updateTemplateStatus, type LetterTemplate, type TemplateStatus } from '../../data/letterTemplates'
 
 const statusBadge: Record<TemplateStatus, string> = {
@@ -14,7 +17,6 @@ const statusBadge: Record<TemplateStatus, string> = {
   Draft: 'b-ember',
 }
 
-const typeOptions: Array<LetterType | 'All'> = ['All', ...LETTER_TYPES]
 const statusOptions: Array<TemplateStatus | 'All'> = ['All', 'Active', 'Draft']
 
 function fmtDate(iso: string): string {
@@ -24,6 +26,11 @@ function fmtDate(iso: string): string {
 export default function Templates() {
   const templates = useLetterTemplates()
   const navigate = useNavigate()
+  const letterTypes = useLetterTypes()
+  const typeOptions: Array<LetterType | 'All'> = ['All', ...letterTypes]
+  const [newTypeOpen, setNewTypeOpen] = useState(false)
+  const [newTypeName, setNewTypeName] = useState('')
+  const [importing, setImporting] = useState(false)
   const [tab, setTab] = useState<'Templates' | 'Headers' | 'Footers' | 'Signatures'>('Templates')
   const [search, setSearch] = useState('')
   const [letterType, setLetterType] = useState<LetterType | 'All'>('All')
@@ -48,6 +55,41 @@ export default function Templates() {
   const draft = templates.filter((t) => t.status === 'Draft').length
   const mostUsed = templates.reduce((max, t) => (t.usageCount > max.usageCount ? t : max), templates[0])
 
+  async function importDocument(file: File) {
+    if (/\.pdf$/i.test(file.name)) {
+      showToast('PDF import is not available yet — save it as a Word (.docx) file and import that.', 'info')
+      return
+    }
+    if (!/\.docx$/i.test(file.name)) {
+      showToast('Choose a Word (.docx) file', 'danger')
+      return
+    }
+    setImporting(true)
+    try {
+      const html = await docxToHtml(file)
+      if (!html.trim()) throw new Error('The document is empty.')
+      const created = addLetterTemplate({ name: file.name.replace(/\.docx$/i, ''), letterType: 'Service Letter', appliesTo: 'All Roles' })
+      saveTemplateContent({ id: created.id, html, headerId: 'hdr-default', footerId: 'ftr-default', marginPx: 44 })
+      showToast('Document imported — review it, then save', 'success')
+      navigate(`/hr/templates/${created.id}`)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not import that document', 'danger')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function createType() {
+    if (addLetterType(newTypeName)) {
+      setNewType(newTypeName.trim())
+      setNewTypeOpen(false)
+      setNewTypeName('')
+      showToast('Letter type added', 'success')
+    } else {
+      showToast('That type already exists', 'danger')
+    }
+  }
+
   function updateStatus(id: string, next: TemplateStatus) {
     updateTemplateStatus(id, next)
     setViewing((v) => (v && v.id === id ? { ...v, status: next } : v))
@@ -55,8 +97,9 @@ export default function Templates() {
 
   function createTemplate() {
     if (!newName.trim()) return
-    addLetterTemplate({ name: newName.trim(), letterType: newType, appliesTo: newAppliesTo.trim() || 'All Roles' })
+    const created = addLetterTemplate({ name: newName.trim(), letterType: newType, appliesTo: newAppliesTo.trim() || 'All Roles' })
     setCreating(false)
+    navigate(`/hr/templates/${created.id}`)
     setNewName('')
     setNewType('Service Letter')
     setNewAppliesTo('All Roles')
@@ -71,9 +114,16 @@ export default function Templates() {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} className="page-title">
         <span>Templates</span>
-        <button className="btn-dark" onClick={() => setCreating(true)}>
-          <PlusIcon size={14} color="var(--color-text-inverse)" /> New Template
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn-outline" onClick={() => setNewTypeOpen(true)}>New Type</button>
+          <label className="btn-outline" style={{ cursor: 'pointer' }} title="Upload a Word (.docx) file to create a template">
+            {importing ? 'Importing…' : 'Import Document'}
+            <input type="file" accept=".docx,.pdf" style={{ display: 'none' }} disabled={importing} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importDocument(f) }} />
+          </label>
+          <button className="btn-dark" onClick={() => setCreating(true)}>
+            <PlusIcon size={14} color="var(--color-text-inverse)" /> New Template
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border-default)' }}>
@@ -208,6 +258,23 @@ export default function Templates() {
         </div>
       )}
 
+      {newTypeOpen && (
+        <div className="modal-backdrop" onClick={() => setNewTypeOpen(false)}>
+          <div className="modal" style={{ width: 400 }} onClick={(e) => e.stopPropagation()}>
+            <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>New letter type</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Add a type of letter employees can request, e.g. “Employment Contract Copy”. Then create a template for it.</div>
+            <div>
+              <div className="field-label">Name</div>
+              <input className="input" value={newTypeName} onChange={(e) => setNewTypeName(e.target.value)} placeholder="e.g. Reference Letter" />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+              <button className="btn-outline" onClick={() => setNewTypeOpen(false)}>Cancel</button>
+              <button className="btn-dark" disabled={!newTypeName.trim()} onClick={createType}>Add type</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {creating && (
         <div className="modal-backdrop" onClick={() => setCreating(false)}>
           <div className="modal" style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>
@@ -224,7 +291,7 @@ export default function Templates() {
             <div>
               <div className="field-label">Letter Type</div>
               <Select className="input" value={newType} onChange={(e) => setNewType(e.target.value as LetterType)}>
-                {LETTER_TYPES.map((t) => (
+                {letterTypes.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </Select>

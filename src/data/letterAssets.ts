@@ -129,13 +129,14 @@ export const useTemplateContents = contents.use
 export const templateContentById = contents.get
 export const saveTemplateContent = contents.upsert
 
-export const PLACEHOLDERS = ['[Today\'s Date]', '[To]', '[Name]', '[ID No]', '[Mr/Mrs]', '[his/her]', '[Title/Position]', '[Department]', '[Start Date]', '[NIC/Passport]', '[Purpose]', '[Salary]']
+export const PLACEHOLDERS = ['[Today\'s Date]', '[To]', '[Name]', '[ID No]', '[Mr/Mrs]', '[his/her]', '[Title/Position]', '[Department]', '[Start Date]', '[NIC/Passport]', '[Purpose]', '[Salary]', '[Destination]', '[Visa Type]', '[Appointment Date]', '[Period]']
 
 export const DEFAULT_TEMPLATE_HTML: Record<string, string> = {
+  Generic: `<p>[Today's Date]</p><p>Dear Sir/Madam [To],</p><p><b><u>[Name] – Employee ID: [ID No]</u></b></p><p>This letter is issued upon the request of [Mr/Mrs]. [Name], [Title/Position] in the [Department] department, who has been with Type B Digital since [Start Date], for the purpose of [Purpose].</p><p>Sincerely,</p>`,
   'Service Letter': `<p>[Today's Date]</p><p>Dear Sir/Madam [To],</p><p><b><u>Letter of Service – [Name] – Employee ID: [ID No]</u></b></p><p>This is to certify that [Mr/Mrs]. [Name], holder of NIC/Passport No. [NIC/Passport], is employed full-time at Type B Digital from [Start Date] to [Today's Date].</p><p>During [his/her] tenure, [Name] has served as [Title/Position] in the [Department] department.</p><p>We issue this letter upon [his/her] request for the purpose of [Purpose]. Should you require any further information, please do not hesitate to reach out to me.</p><p>Sincerely,</p>`,
-  'Visa Officer Letter': `<p>[Today's Date]</p><p>The Visa Officer, [To]</p><p><b><u>Employment Verification – [Name]</u></b></p><p>This is to confirm that [Mr/Mrs]. [Name] (Employee ID: [ID No], NIC/Passport No. [NIC/Passport]) has been a full-time employee of Type B Digital since [Start Date], holding the position of [Title/Position]. This letter is issued in support of a visa application, and [he/she] is expected to return to [his/her] role at the end of travel.</p><p>Sincerely,</p>`,
+  'Visa Officer Letter': `<p>[Today's Date]</p><p>The Visa Officer, [To]</p><p><b><u>Employment Verification – [Name]</u></b></p><p>This is to confirm that [Mr/Mrs]. [Name] (Employee ID: [ID No], NIC/Passport No. [NIC/Passport]) has been a full-time employee of Type B Digital since [Start Date], holding the position of [Title/Position]. This letter is issued in support of a [Visa Type] application to [Destination] (appointment on [Appointment Date]), and [he/she] is expected to return to [his/her] role at the end of travel.</p><p>Sincerely,</p>`,
   'Salary Confirmation Letter': `<p>[Today's Date]</p><p>Dear Sir/Madam [To],</p><p><b><u>Salary Confirmation – [Name] – Employee ID: [ID No]</u></b></p><p>This is to confirm that [Mr/Mrs]. [Name] is employed at Type B Digital as [Title/Position] since [Start Date], with a gross monthly salary of [Salary].</p><p>This letter is issued upon [his/her] request for the purpose of [Purpose].</p><p>Sincerely,</p>`,
-  'Pay-slip Letter': `<p>[Today's Date]</p><p>Dear Sir/Madam [To],</p><p>This letter accompanies the latest pay-slip of [Name] (Employee ID: [ID No]).</p><p>Sincerely,</p>`,
+  'Pay-slip Letter': `<p>[Today's Date]</p><p>Dear Sir/Madam [To],</p><p>This letter accompanies the pay-slips of [Name] (Employee ID: [ID No]) for the period [Period].</p><p>Sincerely,</p>`,
 }
 
 // ── Co-signing requests ─────────────────────────────────────

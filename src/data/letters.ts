@@ -2,10 +2,47 @@ import { useEffect, useState } from 'react'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
 
-export type LetterType = 'Service Letter' | 'Visa Officer Letter' | 'Salary Confirmation Letter' | 'Pay-slip Letter'
+export type BuiltInLetterType = 'Service Letter' | 'Visa Officer Letter' | 'Salary Confirmation Letter' | 'Pay-slip Letter'
+// HR can add their own letter types on top of the built-in ones.
+export type LetterType = BuiltInLetterType | (string & {})
 export type LetterStatus = 'Pending' | 'Issued' | 'Rejected'
 
-export const LETTER_TYPES: LetterType[] = ['Service Letter', 'Visa Officer Letter', 'Salary Confirmation Letter', 'Pay-slip Letter']
+export const LETTER_TYPES: BuiltInLetterType[] = ['Service Letter', 'Visa Officer Letter', 'Salary Confirmation Letter', 'Pay-slip Letter']
+
+const CUSTOM_TYPES_KEY = 'typeb-hr.letter-types.v1'
+let customTypes: string[] = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+})()
+let typeListeners: Array<(t: string[]) => void> = []
+
+export function addLetterType(name: string): boolean {
+  const clean = name.trim()
+  if (!clean || [...LETTER_TYPES, ...customTypes].some((t) => t.toLowerCase() === clean.toLowerCase())) return false
+  customTypes = [...customTypes, clean]
+  try {
+    localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(customTypes))
+  } catch {
+    // storage unavailable — in-memory only
+  }
+  typeListeners.forEach((l) => l(customTypes))
+  return true
+}
+
+// Built-in types plus any HR has added.
+export function useLetterTypes(): LetterType[] {
+  const [custom, setCustom] = useState(customTypes)
+  useEffect(() => {
+    typeListeners.push(setCustom)
+    return () => {
+      typeListeners = typeListeners.filter((l) => l !== setCustom)
+    }
+  }, [])
+  return [...LETTER_TYPES, ...custom]
+}
 
 export interface LetterRequest {
   id: string
@@ -23,6 +60,7 @@ export interface LetterRequest {
   rejectReason?: string
   extraSignatories?: string[] // personIds asked to co-sign
   draftTemplate?: LetterType // set when HR saves a review as a draft
+  details?: Record<string, string> // per-type extras: destination country, visa type, appointment date, pay-slip period
 }
 
 const STORAGE_KEY = 'typeb-hr.letter-requests.v1'
@@ -83,6 +121,7 @@ interface LetterRequestRow {
   reject_reason?: string | null
   extra_signatories?: string[] | null
   draft_template?: LetterType | null
+  details?: Record<string, string> | null
 }
 
 function letterRequestFromRow(row: LetterRequestRow): LetterRequest {
@@ -102,6 +141,7 @@ function letterRequestFromRow(row: LetterRequestRow): LetterRequest {
     rejectReason: row.reject_reason ?? undefined,
     extraSignatories: row.extra_signatories ?? undefined,
     draftTemplate: row.draft_template ?? undefined,
+    details: row.details ?? undefined,
   }
 }
 
@@ -122,6 +162,7 @@ function letterRequestToRow(r: LetterRequest): LetterRequestRow {
     reject_reason: r.rejectReason ?? null,
     extra_signatories: r.extraSignatories ?? null,
     draft_template: r.draftTemplate ?? null,
+    details: r.details ?? null,
   }
 }
 
@@ -135,20 +176,23 @@ hydrateFromSupabase()
 
 function syncUpsert(request: LetterRequest) {
   const row = letterRequestToRow(request)
-  supabase
-    .from('letter_requests')
-    .upsert(row)
-    .then(({ error }) => {
-      if (!error) return
-      // Older databases don't have the v5 columns yet — retry with the original ones only.
-      const { id, type, requested_by, requested_at, addressed_to, purpose, status } = row
-      supabase
-        .from('letter_requests')
-        .upsert({ id, type, requested_by, requested_at, addressed_to, purpose, status })
-        .then(({ error: legacyError }) => {
-          if (legacyError) showToast('Could not sync letter request to the server', 'danger')
-        })
-    })
+  // Newer columns may not exist on an older database yet — step back one migration at a time.
+  const { details: _details, ...withoutDetails } = row
+  void _details
+  const { id, type, requested_by, requested_at, addressed_to, purpose, status } = row
+  const legacy = { id, type, requested_by, requested_at, addressed_to, purpose, status }
+  const attempts = [row, withoutDetails, legacy]
+  const run = (i: number) => {
+    supabase
+      .from('letter_requests')
+      .upsert(attempts[i])
+      .then(({ error }) => {
+        if (!error) return
+        if (i + 1 < attempts.length) run(i + 1)
+        else showToast('Could not sync letter request to the server', 'danger')
+      })
+  }
+  run(0)
 }
 
 function syncDelete(id: string) {
@@ -203,4 +247,20 @@ export function useLetterRequests(): LetterRequest[] {
 
 export function letterRequestById(id: string): LetterRequest | undefined {
   return state.find((r) => r.id === id)
+}
+
+// Display number like the design's "REQ-1000": stable, oldest request first.
+export function requestNumber(id: string): string {
+  const ordered = [...state].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt) || a.id.localeCompare(b.id))
+  const i = ordered.findIndex((r) => r.id === id)
+  return `REQ-${1000 + Math.max(i, 0)}`
+}
+
+export const isDraftLetter = (r: LetterRequest) => r.status === 'Pending' && !!r.draftTemplate
+
+// How soon it's needed: due within 3 days is High, within a week Medium, otherwise Low.
+export function letterPriority(r: LetterRequest): 'High' | 'Medium' | 'Low' {
+  if (!r.requiredBy) return 'Low'
+  const days = Math.round((new Date(r.requiredBy + 'T00:00:00').getTime() - new Date(new Date().toDateString()).getTime()) / 86400000)
+  return days <= 3 ? 'High' : days <= 7 ? 'Medium' : 'Low'
 }

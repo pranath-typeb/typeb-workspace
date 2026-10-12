@@ -25,6 +25,7 @@ export default function PoliciesAdmin() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<PolicyCategory | 'All'>('All')
   const [status, setStatus] = useState<PolicyStatus | 'All'>('All')
+  const [tab, setTab] = useState<'Policies' | 'Compliance'>('Policies')
   const [viewing, setViewing] = useState<Policy | null>(null)
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -80,6 +81,16 @@ export default function PoliciesAdmin() {
         </button>
       </div>
 
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border-default)' }}>
+        {(['Policies', 'Compliance'] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '10px 16px', fontSize: 13, fontWeight: 600, borderBottom: tab === t ? '2px solid var(--color-text-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}>{t}</button>
+        ))}
+      </div>
+
+      {tab === 'Compliance' ? (
+        <ComplianceTab policies={publishedPolicies} />
+      ) : (
+        <>
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Stat label="Total Policies" value={String(policies.length)} hint="All categories" />
         <Stat label="Published" value={String(published)} hint="Visible to employees" />
@@ -146,7 +157,10 @@ export default function PoliciesAdmin() {
                       <EyeIcon size={14} color="var(--color-text-secondary)" />
                     </button>
                   </td>
-                  <td className="td2" data-primary>{p.title}</td>
+                  <td className="td2" data-primary>
+                    {p.title}
+                    <div className="mono" style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>{policyCode(p, policies)} · Everyone</div>
+                  </td>
                   <td className="td2" data-meta data-label="Category">{p.category}</td>
                   <td className="td2 mono" data-meta data-label="Version">{p.version}</td>
                   <td className="td2" data-status><span className={`badge ${statusBadge[p.status]}`}>{p.status}</span></td>
@@ -158,6 +172,9 @@ export default function PoliciesAdmin() {
           </tbody>
         </table>
       </div>
+
+        </>
+      )}
 
       {viewing && (
         <div className="modal-backdrop" onClick={() => setViewing(null)}>
@@ -240,5 +257,69 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
       <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-1px', marginTop: 6 }}>{value}</div>
       <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>{hint}</div>
     </div>
+  )
+}
+
+// A short code per policy, like the live app's "CODE-01 · Leaves": numbered by creation order.
+function policyCode(p: Policy, all: Policy[]): string {
+  const n = String(all.findIndex((x) => x.id === p.id) + 1).padStart(2, '0')
+  return `CODE-${n} · ${p.category}`
+}
+
+function ComplianceTab({ policies }: { policies: Policy[] }) {
+  const people = usePeople()
+  const [search, setSearch] = useState('')
+  const [pendingOnly, setPendingOnly] = useState(true)
+  const rows = people
+    .map((person) => {
+      const missing = policies.filter((p) => !p.acknowledgedBy.includes(person.id))
+      return { person, missing, done: policies.length - missing.length }
+    })
+    .filter((r) => (!pendingOnly || r.missing.length > 0) && (!search.trim() || r.person.name.toLowerCase().includes(search.trim().toLowerCase())))
+    .sort((a, b) => b.missing.length - a.missing.length)
+  const everyonePending = people.filter((person) => policies.some((p) => !p.acknowledgedBy.includes(person.id))).length
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        <Stat label="Published Policies" value={String(policies.length)} hint="People must acknowledge these" />
+        <Stat label="Employees" value={String(people.length)} hint="Everyone is in scope" />
+        <Stat label="Unacknowledged" value={String(everyonePending)} hint="Employees with at least one policy pending" />
+      </div>
+      <div className="card" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: '2 1 220px' }}>
+          <div className="field-label">Search</div>
+          <input className="input" placeholder="Employee name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 10 }}>
+          <input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} /> Only people with pending policies
+        </label>
+      </div>
+      <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <table className="rt">
+          <thead>
+            <tr>
+              <th className="th2">Employee</th>
+              <th className="th2">Department</th>
+              <th className="th2">Acknowledged</th>
+              <th className="th2">Pending policies</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td className="td2" colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>Everyone is up to date.</td></tr>
+            ) : (
+              rows.map(({ person, missing, done }) => (
+                <tr key={person.id}>
+                  <td className="td2" data-primary>{person.name}</td>
+                  <td className="td2" data-meta data-label="Department">{person.department ?? '—'}</td>
+                  <td className="td2 mono" data-meta data-label="Acknowledged">{done}/{policies.length}</td>
+                  <td className="td2 wrap" data-meta data-label="Pending policies">{missing.length ? missing.map((m) => m.title).join(', ') : '—'}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }

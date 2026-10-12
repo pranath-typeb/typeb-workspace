@@ -33,6 +33,10 @@ export function fillPlaceholders(html: string, letter: LetterRequest, person: Pe
     '[NIC/Passport]': esc(letter.idNumber ?? '—'),
     '[Purpose]': esc(letter.purpose ?? 'general use'),
     '[Salary]': salary ? `USD ${salary.toLocaleString('en-US')}` : 'as on file',
+    '[Destination]': esc(letter.details?.destinationCountry ?? '—'),
+    '[Visa Type]': esc(letter.details?.visaType ?? 'visa'),
+    '[Appointment Date]': letter.details?.appointmentDate ? fmtDate(letter.details.appointmentDate) : '—',
+    '[Period]': letter.details?.periodFrom && letter.details?.periodTo ? `${fmtDate(letter.details.periodFrom)} – ${fmtDate(letter.details.periodTo)}` : '—',
   }
   return html.replace(/\[[^\]]+\]/g, (m) => map[m] ?? m)
 }
@@ -59,7 +63,7 @@ export default function LetterPaper({ letter, person, signatories = [], signator
 
   const template = templates.find((t) => t.letterType === letter.type && t.status === 'Active')
   const content = template ? contents.find((c) => c.id === template.id) : undefined
-  const html = fillPlaceholders(content?.html ?? DEFAULT_TEMPLATE_HTML[letter.type] ?? '', letter, person, comp?.monthlySalary)
+  const html = fillPlaceholders(content?.html ?? DEFAULT_TEMPLATE_HTML[letter.type] ?? DEFAULT_TEMPLATE_HTML.Generic, letter, person, comp?.monthlySalary)
   const header = letterBlockById(content?.headerId ?? 'hdr-default')
   const footer = letterBlockById(content?.footerId ?? 'ftr-default')
   const margin = content?.marginPx ?? 44

@@ -26,6 +26,13 @@ export default function Forms() {
   const [status, setStatus] = useState<FormStatus | 'All'>('All')
   const [viewing, setViewing] = useState<HrForm | null>(null)
   const [creating, setCreating] = useState(false)
+  // Folders are an organising layer kept in this browser (the forms table has no folder column).
+  const [folders, setFolders] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('typeb-hr.form-folders.v1') ?? '[]') as string[] } catch { return [] } })
+  const [folderOf, setFolderOf] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem('typeb-hr.form-folder-map.v1') ?? '{}') as Record<string, string> } catch { return {} } })
+  const [folder, setFolder] = useState<'All' | 'Unfiled' | string>('All')
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const persist = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* in-memory only */ } }
   const [newName, setNewName] = useState('')
   const [newCategory, setNewCategory] = useState<FormCategory>('General')
   const [newDescription, setNewDescription] = useState('')
@@ -36,13 +43,34 @@ export default function Forms() {
       if (category !== 'All' && f.category !== category) return false
       if (status !== 'All' && f.status !== status) return false
       if (q && !f.name.toLowerCase().includes(q)) return false
+      if (folder === 'Unfiled' && folderOf[f.id]) return false
+      if (folder !== 'All' && folder !== 'Unfiled' && folderOf[f.id] !== folder) return false
       return true
     })
-  }, [forms, search, category, status])
+  }, [forms, search, category, status, folder, folderOf])
 
   const active = forms.filter((f) => f.status === 'Active').length
   const draft = forms.filter((f) => f.status === 'Draft').length
   const totalResponses = forms.reduce((sum, f) => sum + f.responses, 0)
+
+  function addFolder() {
+    const name = newFolderName.trim()
+    if (!name || folders.some((f) => f.toLowerCase() === name.toLowerCase())) return
+    const next = [...folders, name]
+    setFolders(next)
+    persist('typeb-hr.form-folders.v1', next)
+    setFolder(name)
+    setNewFolderOpen(false)
+    setNewFolderName('')
+  }
+
+  function moveToFolder(id: string, name: string) {
+    const next = { ...folderOf }
+    if (name) next[id] = name
+    else delete next[id]
+    setFolderOf(next)
+    persist('typeb-hr.form-folder-map.v1', next)
+  }
 
   function updateStatus(id: string, next: FormStatus) {
     updateHrFormStatus(id, next)
@@ -67,9 +95,12 @@ export default function Forms() {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} className="page-title">
         <span>Forms</span>
+        <div style={{ display: 'flex', gap: 10 }}>
+        <button className="btn-outline" onClick={() => setNewFolderOpen(true)}>New folder</button>
         <button className="btn-dark" onClick={() => setCreating(true)}>
           <PlusIcon size={14} color="var(--color-text-inverse)" /> New Form
         </button>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
@@ -77,6 +108,17 @@ export default function Forms() {
         <Stat label="Active" value={String(active)} hint="Visible to employees" />
         <Stat label="Draft" value={String(draft)} hint="Not yet published" />
         <Stat label="Total Responses" value={String(totalResponses)} hint="Across all forms" />
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        {['All', 'Unfiled', ...folders].map((f) => {
+          const count = f === 'All' ? forms.length : f === 'Unfiled' ? forms.filter((x) => !folderOf[x.id]).length : forms.filter((x) => folderOf[x.id] === f).length
+          return (
+            <button key={f} onClick={() => setFolder(f)} style={{ padding: '6px 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, border: '1px solid var(--color-border-default)', background: folder === f ? 'var(--color-text-primary)' : 'transparent', color: folder === f ? 'var(--color-text-inverse)' : 'var(--color-text-secondary)' }}>
+              {f === 'All' ? 'All forms' : f === 'Unfiled' ? 'Unfiled forms' : f} <span style={{ opacity: 0.7 }}>{count}</span>
+            </button>
+          )
+        })}
       </div>
 
       <div className="card" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
@@ -167,6 +209,13 @@ export default function Forms() {
               <ViewField label="Owner" value={personById(viewing.ownerId)?.name ?? '—'} />
               <ViewField label="Last Updated" value={fmtDate(viewing.lastUpdated)} />
               <div>
+                <div className="field-label">Folder</div>
+                <Select className="input" value={folderOf[viewing.id] ?? ''} onChange={(e) => moveToFolder(viewing.id, e.target.value)}>
+                  <option value="">Unfiled</option>
+                  {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                </Select>
+              </div>
+              <div>
                 <div className="field-label">Status</div>
                 <Select className="input" value={viewing.status} onChange={(e) => updateStatus(viewing.id, e.target.value as FormStatus)}>
                   {(['Draft', 'Active', 'Archived'] as FormStatus[]).map((s) => (
@@ -174,6 +223,19 @@ export default function Forms() {
                   ))}
                 </Select>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newFolderOpen && (
+        <div className="modal-backdrop" onClick={() => setNewFolderOpen(false)}>
+          <div className="modal" style={{ width: 380 }} onClick={(e) => e.stopPropagation()}>
+            <div className="serif" style={{ fontSize: 20, letterSpacing: '-0.6px' }}>New folder</div>
+            <input className="input" value={newFolderName} onChange={(e) => setNewFolderName(e.target.value)} placeholder="e.g. Milestones" autoFocus />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+              <button className="btn-outline" onClick={() => setNewFolderOpen(false)}>Cancel</button>
+              <button className="btn-dark" disabled={!newFolderName.trim()} onClick={addFolder}>Create folder</button>
             </div>
           </div>
         </div>

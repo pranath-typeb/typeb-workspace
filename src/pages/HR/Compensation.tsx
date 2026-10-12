@@ -6,7 +6,7 @@ import DatePicker from '../../components/DatePicker'
 import { avatarContent } from '../../components/Avatar'
 import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon } from '../../components/icons'
 import { usePeople, personById, type Department } from '../../data/people'
-import { useCompensationRecords, proposeIncrease, type CompRecord, type Band, type CompStatus } from '../../data/compensation'
+import { useCompensationRecords, useCompensationHistory, decideIncrease, proposeIncrease, type CompRecord, type Band, type CompStatus } from '../../data/compensation'
 
 const statusBadge: Record<CompStatus, string> = {
   'On Track': 'b-pine',
@@ -28,6 +28,7 @@ export default function Compensation() {
   const [band, setBand] = useState<Band | 'All'>('All')
   const [department, setDepartment] = useState<Department | 'All'>('All')
   const [viewing, setViewing] = useState<CompRecord | null>(null)
+  const changeLog = useCompensationHistory()
   const [proposedAmount, setProposedAmount] = useState('')
   const [proposedEffective, setProposedEffective] = useState('')
 
@@ -68,6 +69,26 @@ export default function Compensation() {
       sidebar={<HrSidebar active="compensation" badges={{ compensation: reviewsDue + increasesPending }} />}
     >
       <div className="page-title">Compensation</div>
+
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>Pending change requests</div>
+        {records.filter((r) => r.proposedSalary !== undefined).length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)' }}>No pending compensation change requests.</div>
+        ) : (
+          records.filter((r) => r.proposedSalary !== undefined).map((r) => (
+            <div key={r.personId} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--table-row-border)' }}>
+              <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{personById(r.personId)?.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  ${r.monthlySalary.toLocaleString()} → ${r.proposedSalary!.toLocaleString()} / month{r.proposedEffective ? ` · effective ${fmtDate(r.proposedEffective)}` : ''}
+                </div>
+              </div>
+              <button className="btn-outline" onClick={() => decideIncrease(r.personId, 'Rejected')}>Reject</button>
+              <button className="btn-dark" onClick={() => decideIncrease(r.personId, 'Approved')}>Approve</button>
+            </div>
+          ))
+        )}
+      </div>
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Stat label="Total Monthly Payroll" value={`$${totalMonthlyPayroll.toLocaleString()}`} hint="Across these employees" />
@@ -174,6 +195,19 @@ export default function Compensation() {
               <ViewField label="Band" value={viewing.band} />
               <ViewField label="Last Review" value={fmtDate(viewing.lastReview)} />
               <ViewField label="Next Review Due" value={fmtDate(viewing.nextReview)} />
+              <div>
+                <div className="field-label">Change history</div>
+                {changeLog.filter((c) => c.personId === viewing.personId).length === 0 ? (
+                  <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)' }}>No changes recorded yet.</div>
+                ) : (
+                  changeLog.filter((c) => c.personId === viewing.personId).map((c, i) => (
+                    <div key={i} style={{ fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}>
+                      <span>{fmtDate(c.date)} · {c.action}</span>
+                      <span className="mono">${c.from.toLocaleString()} → ${c.to.toLocaleString()}</span>
+                    </div>
+                  ))
+                )}
+              </div>
               <div>
                 <div className="field-label">Status</div>
                 <span className={`badge ${statusBadge[viewing.status]}`}>{viewing.status}</span>

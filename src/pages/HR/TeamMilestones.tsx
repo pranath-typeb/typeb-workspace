@@ -5,6 +5,7 @@ import { Select } from '../../components/SearchableSelect'
 import { avatarContent } from '../../components/Avatar'
 import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon } from '../../components/icons'
 import { usePeople, personById } from '../../data/people'
+import { useCheckIns } from '../../data/checkIns'
 import { useTeamMilestones, markMilestoneCelebrated, type Milestone, type MilestoneType, type MilestoneStatus } from '../../data/teamMilestones'
 
 const statusBadge: Record<MilestoneStatus, string> = {
@@ -24,6 +25,8 @@ export default function TeamMilestones() {
   const [search, setSearch] = useState('')
   const [type, setType] = useState<MilestoneType | 'All'>('All')
   const [viewing, setViewing] = useState<Milestone | null>(null)
+  const [tab, setTab] = useState<'Reviews' | 'Recognition'>('Reviews')
+  const checkIns = useCheckIns()
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -50,6 +53,15 @@ export default function TeamMilestones() {
       sidebar={<HrSidebar active="team-milestones" badges={{ 'team-milestones': upcoming }} />}
     >
       <div className="page-title">Team Milestones</div>
+
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border-default)' }}>
+        {(['Reviews', 'Recognition'] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '10px 16px', fontSize: 13, fontWeight: 600, borderBottom: tab === t ? '2px solid var(--color-text-primary)' : '2px solid transparent', color: tab === t ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}>{t}</button>
+        ))}
+      </div>
+
+      {tab === 'Reviews' && <ReviewsPanel checkIns={checkIns} />}
+      <div style={{ display: tab === 'Recognition' ? 'contents' : 'none' }}>
 
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Stat label="Total Milestones" value={String(milestones.length)} hint="All time" />
@@ -154,6 +166,7 @@ export default function TeamMilestones() {
           </div>
         </div>
       )}
+      </div>
     </AppShell>
   )
 }
@@ -174,5 +187,59 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
       <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-1px', marginTop: 6 }}>{value}</div>
       <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>{hint}</div>
     </div>
+  )
+}
+
+function ReviewsPanel({ checkIns }: { checkIns: ReturnType<typeof useCheckIns> }) {
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const weekEnd = new Date()
+  weekEnd.setDate(weekEnd.getDate() + 7)
+  const weekIso = weekEnd.toISOString().slice(0, 10)
+  const monthPrefix = todayIso.slice(0, 7)
+  const open = checkIns.filter((c) => c.status !== 'Completed')
+  const overdue = open.filter((c) => c.status === 'Overdue' || c.scheduledDate < todayIso).sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
+  const dueThisWeek = open.filter((c) => c.scheduledDate >= todayIso && c.scheduledDate <= weekIso)
+  const thisMonth = checkIns.filter((c) => c.scheduledDate.startsWith(monthPrefix))
+  const first = overdue[0]
+  const daysAgo = first ? Math.round((new Date(todayIso).getTime() - new Date(first.scheduledDate).getTime()) / 86400000) : 0
+  return (
+    <>
+      {first && (
+        <div className="card" style={{ borderColor: 'var(--danger-fg)', color: 'var(--danger-fg)', fontSize: 13 }}>
+          {overdue.length} milestone review{overdue.length === 1 ? ' is' : 's are'} overdue. {personById(first.personId)?.name}'s review was due {daysAgo} day{daysAgo === 1 ? '' : 's'} ago · {fmtDate(first.scheduledDate)}.
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        <Stat label="Milestones This Month" value={String(thisMonth.length)} hint="Reviews scheduled this month" />
+        <Stat label="Due This Week" value={String(dueThisWeek.length)} hint="In the next 7 days" />
+        <Stat label="Overdue" value={String(overdue.length)} hint="Past their due date" />
+      </div>
+      <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <table className="rt">
+          <thead>
+            <tr>
+              <th className="th2">Employee</th>
+              <th className="th2">Manager</th>
+              <th className="th2">Due</th>
+              <th className="th2">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {open.length === 0 ? (
+              <tr><td className="td2" colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-tertiary)', padding: '32px 0' }}>All reviews are up to date.</td></tr>
+            ) : (
+              [...open].sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)).map((c) => (
+                <tr key={c.id}>
+                  <td className="td2" data-primary>{personById(c.personId)?.name ?? c.personId}</td>
+                  <td className="td2" data-meta data-label="Manager">{personById(c.managerId)?.name ?? '—'}</td>
+                  <td className="td2" data-meta data-label="Due">{fmtDate(c.scheduledDate)}</td>
+                  <td className="td2" data-status><span className={`badge ${c.scheduledDate < todayIso ? 'b-danger' : 'b-neutral'}`}>{c.scheduledDate < todayIso ? 'Overdue' : 'Scheduled'}</span></td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
