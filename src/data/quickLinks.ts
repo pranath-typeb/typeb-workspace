@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CURRENT_USER_ID } from './people'
+import { loadDoc, saveDoc } from './jsonStore'
 
-// Dashboard "Quick links": the pages and sites a person wants one tap away. Per person, kept in the browser.
+// Dashboard "Quick links": the pages and sites a person wants one tap away. Per person, saved to the database.
 export interface QuickLink {
   id: string
   label: string
@@ -36,15 +37,30 @@ let state: QuickLink[] = (() => {
 })()
 let listeners: Array<(l: QuickLink[]) => void> = []
 
-function commit(next: QuickLink[]) {
-  state = next
+function cache() {
   try {
-    localStorage.setItem(key(), JSON.stringify(next))
+    localStorage.setItem(key(), JSON.stringify(state))
   } catch {
     // in-memory only
   }
   listeners.forEach((l) => l(state))
 }
+
+function commit(next: QuickLink[]) {
+  state = next
+  cache()
+  saveDoc('quick_links', CURRENT_USER_ID, state)
+}
+
+loadDoc<QuickLink[]>(
+  'quick_links',
+  CURRENT_USER_ID,
+  (remote) => {
+    state = remote
+    cache()
+  },
+  () => (state.length ? state : null),
+)
 
 export function useQuickLinks(): QuickLink[] {
   const [v, setV] = useState(state)

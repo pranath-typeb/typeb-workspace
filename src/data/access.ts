@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { people, CURRENT_USER_ID } from './people'
 import { SESSION_ROLE, type Role } from './session'
+import { loadDoc, saveDoc } from './jsonStore'
 
 // Who may do what. Four roles, one rule of scope:
 //   member   → only their own records
@@ -81,6 +82,31 @@ let overrides: Overrides = (() => {
 })()
 let listeners: Array<() => void> = []
 
+function persistOverrides() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(overrides))
+  } catch {
+    // ignore
+  }
+  saveDoc('access_overrides', 'all', overrides)
+  listeners.forEach((l) => l())
+}
+
+loadDoc<Overrides>(
+  'access_overrides',
+  'all',
+  (remote) => {
+    overrides = remote
+    try {
+      localStorage.setItem(KEY, JSON.stringify(overrides))
+    } catch {
+      // ignore
+    }
+    listeners.forEach((l) => l())
+  },
+  () => (Object.keys(overrides).length ? overrides : null),
+)
+
 export function setHrGrant(personId: string, cap: Cap, on: boolean) {
   const defaultOn = ROLE_CAPS.hr.includes(cap)
   const next = { ...overrides, [personId]: { ...(overrides[personId] ?? {}) } }
@@ -88,24 +114,14 @@ export function setHrGrant(personId: string, cap: Cap, on: boolean) {
   else next[personId][cap] = on
   if (Object.keys(next[personId]).length === 0) delete next[personId]
   overrides = next
-  try {
-    localStorage.setItem(KEY, JSON.stringify(overrides))
-  } catch {
-    // ignore
-  }
-  listeners.forEach((l) => l())
+  persistOverrides()
 }
 
 export function resetHrGrants(personId: string) {
   const next = { ...overrides }
   delete next[personId]
   overrides = next
-  try {
-    localStorage.setItem(KEY, JSON.stringify(overrides))
-  } catch {
-    // ignore
-  }
-  listeners.forEach((l) => l())
+  persistOverrides()
 }
 
 export function hrGrantFor(personId: string, cap: Cap): boolean {

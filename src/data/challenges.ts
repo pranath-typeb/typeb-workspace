@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CURRENT_USER_ID, usePeople, type Person } from './people'
 import { addDays, toLocalDateStr, todayLocal, weekStartFor } from './timeEntries'
 import { showToast } from './toast'
+import { loadDoc, saveDoc } from './jsonStore'
 
 // Team step challenges. Module-level pub-sub + localStorage like the other data/*.ts stores.
 //
@@ -66,8 +67,7 @@ function loadStore(): Persisted {
 let store: Persisted = loadStore()
 let listeners: Array<() => void> = []
 
-function commit(next: Persisted) {
-  store = next
+function cache() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store))
   } catch {
@@ -75,6 +75,22 @@ function commit(next: Persisted) {
   }
   listeners.forEach((l) => l())
 }
+
+function commit(next: Persisted) {
+  store = next
+  cache()
+  saveDoc('challenge_state', CURRENT_USER_ID, store)
+}
+
+loadDoc<Persisted>(
+  'challenge_state',
+  CURRENT_USER_ID,
+  (remote) => {
+    store = remote
+    cache()
+  },
+  () => (store.logs.length || store.created.length || store.provider ? store : null),
+)
 
 // ---- deterministic seed data --------------------------------------------------------------
 function hash(str: string): number {

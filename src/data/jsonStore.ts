@@ -72,3 +72,26 @@ export function createStore<T extends { id: string }>(storageKey: string, table:
 }
 
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+
+// One-document-per-key helpers for settings that are a single object (a person's quick links, the
+// access overrides…). `onRemote` is called with the saved document once it loads; when nothing is
+// saved yet, `localValue()` (if it returns something) is pushed up so local state becomes shared.
+export function loadDoc<T>(table: string, id: string, onRemote: (value: T) => void, localValue?: () => T | null) {
+  supabase
+    .from(table)
+    .select('data')
+    .eq('id', id)
+    .maybeSingle()
+    .then(({ data, error }) => {
+      if (error) return // table missing (migration pending) — keep working locally
+      if (data) onRemote(data.data as T)
+      else {
+        const local = localValue?.()
+        if (local) saveDoc(table, id, local)
+      }
+    })
+}
+
+export function saveDoc<T>(table: string, id: string, value: T) {
+  supabase.from(table).upsert({ id, data: value }).then(() => undefined)
+}

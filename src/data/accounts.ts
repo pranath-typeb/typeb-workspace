@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { loadDoc, saveDoc } from './jsonStore'
 
 // Per-account switches (Settings → Accounts). Every account takes part in everything by default; an admin can hold
 // one out of a feature — or mark it a utility account to hold it out of all of them at once (service and automation
@@ -26,8 +27,7 @@ let store: Record<string, Partial<AccountFlags>> = (() => {
 })()
 let listeners: Array<() => void> = []
 
-function commit(next: typeof store) {
-  store = next
+function cache() {
   try {
     localStorage.setItem(KEY, JSON.stringify(store))
   } catch {
@@ -35,6 +35,22 @@ function commit(next: typeof store) {
   }
   listeners.forEach((l) => l())
 }
+
+function commit(next: typeof store) {
+  store = next
+  cache()
+  saveDoc('account_flags', 'all', store)
+}
+
+loadDoc<typeof store>(
+  'account_flags',
+  'all',
+  (remote) => {
+    store = remote
+    cache()
+  },
+  () => (Object.keys(store).length ? store : null),
+)
 
 export function flagsFor(personId: string): AccountFlags {
   const f = { ...DEFAULTS, ...(store[personId] ?? {}) }

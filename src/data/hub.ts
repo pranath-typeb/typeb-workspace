@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { CURRENT_USER_ID } from './people'
+import { createStore, loadDoc, saveDoc as saveRecord } from './jsonStore'
 
 // Hub: the company's written-down knowledge. Three shelves —
 //   Library        documents (SOPs, guides, policies) filed by the team that owns them
 //   Knowledge      courses, playlists and write-ups, organised into folders
 //   Shared access  the team seats the company pays for, and how to request one (never the credential)
-// Kept in the browser (localStorage) for now.
+// Saved in the database (see jsonStore.ts).
 
 export const HUB_DEPARTMENTS = ['Common', 'Design', 'AI', 'Growth', 'IT', 'Leadership', 'Marketing', 'Operations', 'QA', 'Strategy', 'Technology'] as const
 export type HubDepartment = (typeof HUB_DEPARTMENTS)[number]
@@ -179,34 +180,56 @@ const seed: HubState = {
   progress: { k4: 'Started', k8: 'Done' },
 }
 
-function load(): HubState {
-  try {
-    const raw = localStorage.getItem(`${KEY}.${CURRENT_USER_ID}`)
-    const shared = localStorage.getItem(KEY)
-    const base: HubState = shared ? JSON.parse(shared) : seed
-    const mine = raw ? JSON.parse(raw) : null
-    return { ...base, favourites: mine?.favourites ?? seed.favourites, progress: mine?.progress ?? seed.progress }
-  } catch {
-    return seed
-  }
-}
+// Shared shelves are record stores (so two people editing at once don't overwrite each other);
+// each person's favourites and progress is one document keyed by their id.
+const docsStore = createStore<HubDoc>(`${KEY}.docs.v2`, 'hub_docs', seed.docs)
+const itemsStore = createStore<KnowledgeItem>(`${KEY}.items.v2`, 'hub_items', seed.items)
+const toolsStore = createStore<SharedTool>(`${KEY}.tools.v2`, 'hub_tools', seed.tools)
+const requestsStore = createStore<AccessRequest>(`${KEY}.requests.v2`, 'hub_requests', seed.requests)
 
-let state: HubState = load()
+interface UserState {
+  favourites: string[]
+  progress: Record<string, Progress>
+}
+const USER_KEY = `${KEY}.${CURRENT_USER_ID}`
+let mineState: UserState = (() => {
+  try {
+    const raw = localStorage.getItem(USER_KEY)
+    if (raw) return JSON.parse(raw) as UserState
+  } catch {
+    // ignore
+  }
+  return { favourites: seed.favourites, progress: seed.progress }
+})()
 let listeners: Array<() => void> = []
 
-function commit(next: HubState) {
-  state = next
+function commitMine(next: UserState) {
+  mineState = next
   try {
-    localStorage.setItem(KEY, JSON.stringify({ docs: next.docs, items: next.items, tools: next.tools, requests: next.requests }))
-    localStorage.setItem(`${KEY}.${CURRENT_USER_ID}`, JSON.stringify({ favourites: next.favourites, progress: next.progress }))
+    localStorage.setItem(USER_KEY, JSON.stringify(next))
   } catch {
     // in-memory only
   }
+  saveRecord('hub_user_state', CURRENT_USER_ID, next)
   listeners.forEach((l) => l())
 }
 
+loadDoc<UserState>(
+  'hub_user_state',
+  CURRENT_USER_ID,
+  (remote) => {
+    mineState = remote
+    listeners.forEach((l) => l())
+  },
+  () => mineState,
+)
+
 export function useHub(): HubState {
   const [, tick] = useState(0)
+  const docs = docsStore.use()
+  const items = itemsStore.use()
+  const tools = toolsStore.use()
+  const requests = requestsStore.use()
   useEffect(() => {
     const l = () => tick((n) => n + 1)
     listeners.push(l)
@@ -214,7 +237,7 @@ export function useHub(): HubState {
       listeners = listeners.filter((x) => x !== l)
     }
   }, [])
-  return state
+  return { docs, items, tools, requests, favourites: mineState.favourites, progress: mineState.progress }
 }
 
 const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
@@ -222,53 +245,56 @@ const today = () => day(0)
 
 // ---- documents ----
 export function toggleFavourite(id: string) {
-  commit({ ...state, favourites: state.favourites.includes(id) ? state.favourites.filter((f) => f !== id) : [...state.favourites, id] })
+  const f = mineState.favourites
+  commitMine({ ...mineState, favourites: f.includes(id) ? f.filter((x) => x !== id) : [...f, id] })
 }
 export function saveDoc(input: Omit<HubDoc, 'id' | 'version' | 'updated' | 'ownerId'> & { id?: string }) {
   if (input.id) {
-    commit({ ...state, docs: state.docs.map((d) => (d.id === input.id ? { ...d, ...input, id: d.id, version: d.version + 1, updated: today() } : d)) })
+    const d = docsStore.get(input.id)
+    if (d) docsStore.upsert({ ...d, ...input, id: d.id, version: d.version + 1, updated: today() })
     return input.id
   }
   const doc: HubDoc = { ...input, id: uid('d'), version: 1, updated: today(), ownerId: CURRENT_USER_ID }
-  commit({ ...state, docs: [doc, ...state.docs] })
+  docsStore.upsert(doc)
   return doc.id
 }
 export function setDocStatus(id: string, status: DocStatus) {
-  commit({ ...state, docs: state.docs.map((d) => (d.id === id ? { ...d, status, updated: today() } : d)) })
+  const d = docsStore.get(id)
+  if (d) docsStore.upsert({ ...d, status, updated: today() })
 }
 
 // ---- knowledge ----
 export function addKnowledge(input: Omit<KnowledgeItem, 'id' | 'addedBy' | 'added'>) {
-  commit({ ...state, items: [{ ...input, id: uid('k'), addedBy: CURRENT_USER_ID, added: today() }, ...state.items] })
+  itemsStore.upsert({ ...input, id: uid('k'), addedBy: CURRENT_USER_ID, added: today() })
 }
 export function removeKnowledge(id: string) {
-  commit({ ...state, items: state.items.filter((i) => i.id !== id) })
+  itemsStore.remove(id)
 }
 export function setProgress(id: string, p: Progress | null) {
-  const next = { ...state.progress }
+  const next = { ...mineState.progress }
   if (p) next[id] = p
   else delete next[id]
-  commit({ ...state, progress: next })
+  commitMine({ ...mineState, progress: next })
 }
 
 // ---- shared access ----
 export function requestAccess(toolId: string, reason: string) {
-  commit({ ...state, requests: [{ id: uid('r'), toolId, personId: CURRENT_USER_ID, reason, status: 'Pending', raised: today() }, ...state.requests] })
+  requestsStore.upsert({ id: uid('r'), toolId, personId: CURRENT_USER_ID, reason, status: 'Pending', raised: today() })
 }
 export function decideAccess(id: string, status: AccessStatus, note?: string) {
-  commit({
-    ...state,
-    requests: state.requests.map((r) => (r.id === id ? { ...r, status, note, decidedBy: CURRENT_USER_ID } : r)),
-    tools: state.tools.map((t) => {
-      const r = state.requests.find((x) => x.id === id)
-      return r && t.id === r.toolId && status === 'Approved' && r.status !== 'Approved' ? { ...t, seatsUsed: Math.min(t.seats, t.seatsUsed + 1) } : t
-    }),
-  })
+  const r = requestsStore.get(id)
+  if (!r) return
+  requestsStore.upsert({ ...r, status, note, decidedBy: CURRENT_USER_ID })
+  const t = toolsStore.get(r.toolId)
+  if (t && status === 'Approved' && r.status !== 'Approved') toolsStore.upsert({ ...t, seatsUsed: Math.min(t.seats, t.seatsUsed + 1) })
 }
 export function saveTool(input: Omit<SharedTool, 'id' | 'seatsUsed' | 'ownerId'> & { id?: string }) {
-  if (input.id) commit({ ...state, tools: state.tools.map((t) => (t.id === input.id ? { ...t, ...input, id: t.id } : t)) })
-  else commit({ ...state, tools: [{ ...input, id: uid('t'), seatsUsed: 0, ownerId: CURRENT_USER_ID }, ...state.tools] })
+  if (input.id) {
+    const t = toolsStore.get(input.id)
+    if (t) toolsStore.upsert({ ...t, ...input, id: t.id })
+  } else toolsStore.upsert({ ...input, id: uid('t'), seatsUsed: 0, ownerId: CURRENT_USER_ID })
 }
 export function setToolStatus(id: string, status: SharedTool['status']) {
-  commit({ ...state, tools: state.tools.map((t) => (t.id === id ? { ...t, status } : t)) })
+  const t = toolsStore.get(id)
+  if (t) toolsStore.upsert({ ...t, status })
 }
