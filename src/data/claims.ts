@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { CURRENT_USER_ID } from './people'
+import { createStore } from './jsonStore'
 import { showToast } from './toast'
 
 // Benefit claims (allowance-based perks) and expense claims (out-of-pocket costs) share one pipeline:
@@ -69,38 +69,10 @@ const seed: Claim[] = [
   { id: 'cl15', kind: 'benefit', personId: 'amina-diallo', category: 'Health & Wellness', description: 'Therapy session', amount: 70, raised: ago(10), status: 'Reimbursed', attachments: ['therapy.pdf'] },
 ]
 
-function load(): Claim[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as Claim[]
-  } catch {
-    // ignore
-  }
-  return seed
-}
-
-let state: Claim[] = load()
-let listeners: Array<(c: Claim[]) => void> = []
-
-function setState(next: Claim[]) {
-  state = next
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // in-memory only
-  }
-  listeners.forEach((l) => l(state))
-}
+const store = createStore<Claim>(STORAGE_KEY, 'hr_claims', seed)
 
 export function useClaims(): Claim[] {
-  const [value, setValue] = useState(state)
-  useEffect(() => {
-    listeners.push(setValue)
-    return () => {
-      listeners = listeners.filter((l) => l !== setValue)
-    }
-  }, [])
-  return value
+  return store.use()
 }
 
 export function addClaim(input: { kind: ClaimKind; category: string; description: string; amount: number; attachments: string[]; raised?: string }): Claim {
@@ -115,31 +87,33 @@ export function addClaim(input: { kind: ClaimKind; category: string; description
     amount: input.amount,
     attachments: input.attachments,
   }
-  setState([claim, ...state])
+  store.upsert(claim)
   return claim
 }
 
+function update(id: string, patch: (c: Claim) => Claim) {
+  const c = store.get(id)
+  if (c) store.upsert(patch(c))
+}
+
 export function decideClaim(id: string, approve: boolean, note?: string) {
-  setState(
-    state.map((c) => {
-      if (c.id !== id) return c
-      if (!approve) return { ...c, status: 'Rejected', decisionNote: note || 'Not eligible under the current policy.' }
-      return { ...c, status: c.attachments.length ? 'Queued for payroll' : 'Awaiting receipt', decisionNote: undefined }
-    }),
-  )
+  update(id, (c) => {
+    if (!approve) return { ...c, status: 'Rejected', decisionNote: note || 'Not eligible under the current policy.' }
+    return { ...c, status: c.attachments.length ? 'Queued for payroll' : 'Awaiting receipt', decisionNote: undefined }
+  })
 }
 
 export function attachReceipt(id: string, fileName: string) {
-  setState(state.map((c) => (c.id === id ? { ...c, attachments: [...c.attachments, fileName], status: c.status === 'Awaiting receipt' ? 'Queued for payroll' : c.status } : c)))
+  update(id, (c) => ({ ...c, attachments: [...c.attachments, fileName], status: c.status === 'Awaiting receipt' ? 'Queued for payroll' : c.status }))
   showToast('Receipt attached', 'success')
 }
 
 export function markReimbursed(id: string) {
-  setState(state.map((c) => (c.id === id ? { ...c, status: 'Reimbursed' } : c)))
+  update(id, (c) => ({ ...c, status: 'Reimbursed' }))
 }
 
 export function withdrawClaim(id: string) {
-  setState(state.filter((c) => c.id !== id))
+  store.remove(id)
 }
 
 // Annual allowance used so far for one benefit by one person (rejected claims don't count).

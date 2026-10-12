@@ -34,12 +34,17 @@ export function createStore<T extends { id: string }>(storageKey: string, table:
     }
     listeners.forEach((l) => l(state))
   }
-  // Table may not exist yet (migration pending) — stay on local data in that case.
+  // Table may not exist yet (migration pending) — stay on local data in that case. An empty table
+  // gets the local starting records, so seed data ends up shared instead of per browser.
   supabase
     .from(table)
     .select('id, data')
     .then(({ data, error }) => {
-      if (error || !data || data.length === 0) return
+      if (error || !data) return
+      if (data.length === 0) {
+        if (state.length > 0) supabase.from(table).upsert(state.map((x) => ({ id: x.id, data: x }))).then(() => undefined)
+        return
+      }
       set(data.map((r: { id: string; data: T }) => ({ ...r.data, id: r.id })))
     })
   return {
