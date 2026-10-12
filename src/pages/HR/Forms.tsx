@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import AppShell from '../../components/AppShell'
 import HrSidebar from '../../components/HrSidebar'
 import { Select } from '../../components/SearchableSelect'
+import { useFormFolders, useFormFolderItems, addFormFolder, fileForm } from '../../data/hrSettings'
 import { IdBadgeIcon, EyeIcon, SearchIcon, CloseIcon, PlusIcon } from '../../components/icons'
 import { CURRENT_USER_ID, personById } from '../../data/people'
 import { useHrForms, addHrForm, updateHrFormStatus, type HrForm, type FormCategory, type FormStatus } from '../../data/hrForms'
@@ -26,13 +27,12 @@ export default function Forms() {
   const [status, setStatus] = useState<FormStatus | 'All'>('All')
   const [viewing, setViewing] = useState<HrForm | null>(null)
   const [creating, setCreating] = useState(false)
-  // Folders are an organising layer kept in this browser (the forms table has no folder column).
-  const [folders, setFolders] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('typeb-hr.form-folders.v1') ?? '[]') as string[] } catch { return [] } })
-  const [folderOf, setFolderOf] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem('typeb-hr.form-folder-map.v1') ?? '{}') as Record<string, string> } catch { return {} } })
+  const folders = useFormFolders().map((f) => f.name)
+  const folderItems = useFormFolderItems()
+  const folderOf = useMemo(() => Object.fromEntries(folderItems.map((i) => [i.id, i.folder])) as Record<string, string>, [folderItems])
   const [folder, setFolder] = useState<'All' | 'Unfiled' | string>('All')
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  const persist = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* in-memory only */ } }
   const [newName, setNewName] = useState('')
   const [newCategory, setNewCategory] = useState<FormCategory>('General')
   const [newDescription, setNewDescription] = useState('')
@@ -56,20 +56,14 @@ export default function Forms() {
   function addFolder() {
     const name = newFolderName.trim()
     if (!name || folders.some((f) => f.toLowerCase() === name.toLowerCase())) return
-    const next = [...folders, name]
-    setFolders(next)
-    persist('typeb-hr.form-folders.v1', next)
+    addFormFolder(name)
     setFolder(name)
     setNewFolderOpen(false)
     setNewFolderName('')
   }
 
   function moveToFolder(id: string, name: string) {
-    const next = { ...folderOf }
-    if (name) next[id] = name
-    else delete next[id]
-    setFolderOf(next)
-    persist('typeb-hr.form-folder-map.v1', next)
+    fileForm(id, name)
   }
 
   function updateStatus(id: string, next: FormStatus) {

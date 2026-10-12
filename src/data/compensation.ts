@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
+import { logCompChange, useCompChanges } from './hrSettings'
 
 export type Band = 'L1' | 'L2' | 'L3' | 'L4' | 'L5'
 export type CompStatus = 'On Track' | 'Review Due' | 'Increase Pending'
@@ -129,50 +130,14 @@ export function proposeIncrease(personId: string, proposedSalary: number, propos
 }
 
 
-// A running log of salary changes, kept in this browser (there is no history table yet).
-export interface CompChange {
-  personId: string
-  date: string
-  from: number
-  to: number
-  action: 'Approved' | 'Rejected'
-}
-const HISTORY_KEY = 'typeb-hr.comp-history.v1'
-let history: CompChange[] = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as CompChange[]
-  } catch {
-    return []
-  }
-})()
-let historyListeners: Array<(h: CompChange[]) => void> = []
-
-function logChange(change: CompChange) {
-  history = [change, ...history]
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
-  } catch {
-    // storage unavailable — in-memory only
-  }
-  historyListeners.forEach((l) => l(history))
-}
-
-export function useCompensationHistory(): CompChange[] {
-  const [value, setValue] = useState(history)
-  useEffect(() => {
-    historyListeners.push(setValue)
-    return () => {
-      historyListeners = historyListeners.filter((l) => l !== setValue)
-    }
-  }, [])
-  return value
-}
+export type { CompChange } from './hrSettings'
+export const useCompensationHistory = useCompChanges
 
 export function decideIncrease(personId: string, decision: 'Approved' | 'Rejected') {
   const record = state.find((r) => r.personId === personId)
   if (!record || record.proposedSalary === undefined) return
   const today = new Date().toISOString().slice(0, 10)
-  logChange({ personId, date: today, from: record.monthlySalary, to: record.proposedSalary, action: decision })
+  logCompChange({ personId, date: today, from: record.monthlySalary, to: record.proposedSalary, action: decision })
   const next: CompRecord = decision === 'Approved'
     ? { ...record, monthlySalary: record.proposedSalary, lastReview: today, status: 'On Track', proposedSalary: undefined, proposedEffective: undefined }
     : { ...record, status: 'On Track', proposedSalary: undefined, proposedEffective: undefined }

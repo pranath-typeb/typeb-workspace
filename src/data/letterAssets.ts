@@ -1,72 +1,8 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabaseClient'
-
 // Letter-writing building blocks: saved signatures, header/footer blocks, per-template body
-// content, and co-signing requests. Each collection is a small store (localStorage first,
-// hydrated from / synced to a Supabase table holding the record as jsonb).
+// content, and co-signing requests (see jsonStore.ts for how they persist).
 
-interface Store<T extends { id: string }> {
-  all: () => T[]
-  get: (id: string) => T | undefined
-  upsert: (item: T) => void
-  remove: (id: string) => void
-  use: () => T[]
-}
-
-function createStore<T extends { id: string }>(storageKey: string, table: string, seed: T[] = []): Store<T> {
-  function load(): T[] {
-    try {
-      const raw = localStorage.getItem(storageKey)
-      if (raw) return JSON.parse(raw) as T[]
-    } catch {
-      // ignore
-    }
-    return seed
-  }
-  let state = load()
-  let listeners: Array<(v: T[]) => void> = []
-  function set(next: T[]) {
-    state = next
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(state))
-    } catch {
-      // storage unavailable — in-memory only
-    }
-    listeners.forEach((l) => l(state))
-  }
-  // Table may not exist yet (migration pending) — stay on local data in that case.
-  supabase
-    .from(table)
-    .select('id, data')
-    .then(({ data, error }) => {
-      if (error || !data || data.length === 0) return
-      set(data.map((r: { id: string; data: T }) => ({ ...r.data, id: r.id })))
-    })
-  return {
-    all: () => state,
-    get: (id) => state.find((x) => x.id === id),
-    upsert: (item) => {
-      set(state.some((x) => x.id === item.id) ? state.map((x) => (x.id === item.id ? item : x)) : [item, ...state])
-      supabase.from(table).upsert({ id: item.id, data: item }).then(() => undefined)
-    },
-    remove: (id) => {
-      set(state.filter((x) => x.id !== id))
-      supabase.from(table).delete().eq('id', id).then(() => undefined)
-    },
-    use: () => {
-      const [value, setValue] = useState(state)
-      useEffect(() => {
-        listeners.push(setValue)
-        return () => {
-          listeners = listeners.filter((l) => l !== setValue)
-        }
-      }, [])
-      return value
-    },
-  }
-}
-
-export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+import { createStore, newId } from './jsonStore'
+export { newId }
 
 // ── Signatures ──────────────────────────────────────────────
 export type SignatureKind = 'draw' | 'type' | 'upload'

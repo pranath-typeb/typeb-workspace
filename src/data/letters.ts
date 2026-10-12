@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { showToast } from './toast'
 import { supabase } from '../lib/supabaseClient'
+import { customLetterTypesNow, saveCustomLetterType, useCustomLetterTypes } from './hrSettings'
 
 export type BuiltInLetterType = 'Service Letter' | 'Visa Officer Letter' | 'Salary Confirmation Letter' | 'Pay-slip Letter'
 // HR can add their own letter types on top of the built-in ones.
@@ -9,39 +10,17 @@ export type LetterStatus = 'Pending' | 'Issued' | 'Rejected'
 
 export const LETTER_TYPES: BuiltInLetterType[] = ['Service Letter', 'Visa Officer Letter', 'Salary Confirmation Letter', 'Pay-slip Letter']
 
-const CUSTOM_TYPES_KEY = 'typeb-hr.letter-types.v1'
-let customTypes: string[] = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]') as string[]
-  } catch {
-    return []
-  }
-})()
-let typeListeners: Array<(t: string[]) => void> = []
-
 export function addLetterType(name: string): boolean {
   const clean = name.trim()
-  if (!clean || [...LETTER_TYPES, ...customTypes].some((t) => t.toLowerCase() === clean.toLowerCase())) return false
-  customTypes = [...customTypes, clean]
-  try {
-    localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(customTypes))
-  } catch {
-    // storage unavailable — in-memory only
-  }
-  typeListeners.forEach((l) => l(customTypes))
+  if (!clean || [...LETTER_TYPES, ...customLetterTypesNow().map((t) => t.name)].some((t) => t.toLowerCase() === clean.toLowerCase())) return false
+  saveCustomLetterType(clean)
   return true
 }
 
 // Built-in types plus any HR has added.
 export function useLetterTypes(): LetterType[] {
-  const [custom, setCustom] = useState(customTypes)
-  useEffect(() => {
-    typeListeners.push(setCustom)
-    return () => {
-      typeListeners = typeListeners.filter((l) => l !== setCustom)
-    }
-  }, [])
-  return [...LETTER_TYPES, ...custom]
+  const custom = useCustomLetterTypes()
+  return [...LETTER_TYPES, ...custom.map((t) => t.name)]
 }
 
 export interface LetterRequest {

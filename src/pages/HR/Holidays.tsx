@@ -5,6 +5,7 @@ import DatePicker from '../../components/DatePicker'
 import { Select } from '../../components/SearchableSelect'
 import { IdBadgeIcon, SearchIcon, PlusIcon, CloseIcon, TrashIcon } from '../../components/icons'
 import { useCalendarEvents, addCalendarEvent, deleteCalendarEvent } from '../../data/calendarEvents'
+import { useHolidaySettings, setHolidayCounted } from '../../data/hrSettings'
 
 function fmtDate(iso: string): string {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -14,15 +15,6 @@ function fmtDate(iso: string): string {
 // anything added here is a manual override.
 const isOverride = (id: string) => /^ce\d{12,}$/.test(id)
 
-const COUNTED_KEY = 'typeb-hr.holiday-counted.v1'
-function loadCounted(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(COUNTED_KEY) ?? '{}') as Record<string, boolean>
-  } catch {
-    return {}
-  }
-}
-
 export default function Holidays() {
   const allEvents = useCalendarEvents()
   const [search, setSearch] = useState('')
@@ -30,7 +22,8 @@ export default function Holidays() {
   const [to, setTo] = useState('')
   const [jurisdiction, setJurisdiction] = useState('All')
   const [source, setSource] = useState<'All' | 'NUCLEUS' | 'Override'>('All')
-  const [counted, setCounted] = useState<Record<string, boolean>>(loadCounted)
+  const settings = useHolidaySettings()
+  const counted = useMemo(() => Object.fromEntries(settings.map((x) => [x.id, x.counted])) as Record<string, boolean>, [settings])
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newDate, setNewDate] = useState('')
@@ -59,13 +52,7 @@ export default function Holidays() {
   }).length
 
   function toggleCounted(id: string) {
-    const next = { ...counted, [id]: !(counted[id] ?? true) }
-    setCounted(next)
-    try {
-      localStorage.setItem(COUNTED_KEY, JSON.stringify(next))
-    } catch {
-      // storage unavailable — in-memory only
-    }
+    setHolidayCounted(id, !(counted[id] ?? true))
   }
 
   function addOverride() {
