@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Project } from './projects'
+import { supabase } from '../lib/supabaseClient'
+import { showToast } from './toast'
 
 export type ClientStatus = 'Active' | 'Inactive' | 'Removed'
 
@@ -42,8 +44,29 @@ function setState(next: Record<string, ClientRecord>) {
   listeners.forEach((l) => l(state))
 }
 
+interface ClientStatusRow {
+  name: string
+  status: ClientStatus
+}
+
+async function hydrateFromSupabase() {
+  const { data, error } = await supabase.from('client_statuses').select('*')
+  if (error || !data) return
+  const next: Record<string, ClientRecord> = {}
+  for (const row of data as ClientStatusRow[]) next[row.name] = { status: row.status }
+  setState(next)
+}
+
+hydrateFromSupabase()
+
 export function setClientStatus(name: string, status: ClientStatus) {
   setState({ ...state, [name]: { status } })
+  supabase
+    .from('client_statuses')
+    .upsert({ name, status })
+    .then(({ error }) => {
+      if (error) showToast('Could not sync client status to the server', 'danger')
+    })
 }
 
 export function useClientStatuses(): Record<string, ClientRecord> {
